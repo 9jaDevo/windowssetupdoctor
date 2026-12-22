@@ -1,0 +1,92 @@
+name: Publish Windows Setup Doctor to Open VSX
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'New stable GitHub release version (without v)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windowssetupdoctor-openvsx-release
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main' && github.repository == 'uniqueopensource/windowssetupdoctor'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      VERSION: ${{ inputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Fetch and verify both existing release VSIX packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          python3 -c 'import os; assert tuple(map(int, os.environ["VERSION"].split("."))) > (1, 0, 0), "Only new releases can be published"'
+          gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,tagName | jq -e --arg tag "v$VERSION" '.isDraft == false and .isPrerelease == false and .tagName == $tag'
+          mkdir assets
+          gh release download "v$VERSION" --repo "$GITHUB_REPOSITORY" --dir assets \
+            --pattern SHA256SUMS.txt \
+            --pattern windowssetupdoctor.win32.x64.vsix \
+            --pattern windowssetupdoctor.win32.arm64.vsix
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, re, xml.etree.ElementTree as ET, zipfile
+          assets = pathlib.Path("assets")
+          sums = {}
+          for line in (assets / "SHA256SUMS.txt").read_text(encoding="utf-8-sig").splitlines():
+              match = re.fullmatch(r"([0-9a-fA-F]{64})  ([a-zA-Z0-9.]+)", line)
+              if not match or match[2] in sums:
+                  raise SystemExit("Malformed or duplicate checksum entry")
+              sums[match[2]] = match[1].lower()
+          for arch in ("x64", "arm64"):
+              file = assets / f"windowssetupdoctor.win32.{arch}.vsix"
+              if hashlib.file_digest(file.open("rb"), "sha256").hexdigest() != sums[file.name]:
+                  raise SystemExit(f"Checksum mismatch: {file.name}")
+              with zipfile.ZipFile(file) as z:
+                  pkg = json.loads(z.read("extension/package.json"))
+                  if (pkg.get("publisher"), pkg.get("name"), pkg.get("version")) != ("uniqueoss", "windowssetupdoctor", os.environ["VERSION"]):
+                      raise SystemExit(f"Wrong extension identity/version: {file.name}")
+                  identity = ET.fromstring(z.read("extension.vsixmanifest")).find(".//{*}Identity")
+                  if identity is None or identity.get("TargetPlatform") != f"win32-{arch}":
+                      raise SystemExit(f"Wrong target: {file.name}")
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: verified-wsd-vsix
+          path: assets/*.vsix
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: verify
+    if: github.ref == 'refs/heads/main' && github.repository == 'uniqueopensource/windowssetupdoctor'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: openvsx-release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: verified-wsd-vsix
+          path: verified
+      - name: Publish the verified platform assets with OIDC
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset OVSX_PAT OVSX_REGISTRATION_CODE
+          for arch in x64 arm64; do
+            npm exec --yes --ignore-scripts --package=ovsx@1.5.0 -- ovsx publish "verified/windowssetupdoctor.win32.$arch.vsix" --trusted-publishing
+          done
