@@ -72,6 +72,32 @@ func TestDiagnosesWorkspaceEditorAndPathTogether(t *testing.T) {
 	requireCodes(t, r, "PYTHON_EDITOR_MISMATCH", "PYTHON_MULTIPLE_PATHS", "PYTHON_ENV_PATH_MISMATCH", "PYTHON_PROJECT_VENV_NOT_ACTIVE", "PIP_PATH_MISMATCH", "NODE_PINS_CONFLICT", "NODE_ENGINE_MISMATCH", "NODE_PIN_MISMATCH", "NPM_PATH_MISMATCH")
 }
 
+func TestWindowsPythonLauncher(t *testing.T) {
+	root := t.TempDir()
+	makeFile(t, root, "requirements.txt", "")
+	first := makeFile(t, root, "py.exe", "not an executable")
+	second := makeFile(t, root, filepath.Join("other", "py.exe"), "")
+	path := root + ";" + filepath.Dir(second)
+	r, err := mockWindows().scan(Options{Workspace: root, Path: path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	requireCodes(t, r, "PYTHON_LAUNCHER", "PYTHON_NOT_FOUND")
+	launcher := r.Tools[len(r.Tools)-1]
+	if launcher.Name != "py" || launcher.Path != first || len(launcher.Candidates) != 2 || launcher.Candidates[1] != second {
+		t.Fatalf("unexpected launcher: %+v", launcher)
+	}
+	for _, f := range r.Findings {
+		if f.Code == "PYTHON_LAUNCHER" && f.Severity != "info" {
+			t.Errorf("unexpected launcher severity: %s", f.Severity)
+		}
+	}
+	redacted := r.Redacted().Tools[len(r.Tools)-1]
+	if redacted.Path != "[redacted]" || len(redacted.Candidates) != 1 || redacted.Candidates[0] != "[redacted]" {
+		t.Fatalf("redacted launcher: %+v", redacted)
+	}
+}
+
 func TestMatchingVenvAndNodeAreNotFlagged(t *testing.T) {
 	// The temporary folder on macOS is reached through a symlink.
 	root, err := filepath.EvalSymlinks(t.TempDir())

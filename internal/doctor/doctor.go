@@ -127,6 +127,15 @@ func (s scanner) scan(o Options) (Report, error) {
 		r.Tools = append(r.Tools, tool)
 	}
 	python, pip, node, npm := r.Tools[0], r.Tools[1], r.Tools[2], r.Tools[3]
+	if win {
+		launcher := s.lookup("py", []string{"py.exe"}, dirs, win)
+		if launcher.Path != "" {
+			r.Tools = append(r.Tools, launcher)
+			add("PYTHON_LAUNCHER", "info", "The Python launcher is on PATH",
+				launcher.Path+" can select a different interpreter from python on PATH.",
+				"Check which Python version the project expects before choosing between py and python.")
+		}
+	}
 	if o.EditorPython != "" {
 		editor := Tool{Name: "editor-python", Path: o.EditorPython}
 		if present(s.stat, editor.Path) {
