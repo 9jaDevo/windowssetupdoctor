@@ -73,7 +73,11 @@ func TestDiagnosesWorkspaceEditorAndPathTogether(t *testing.T) {
 }
 
 func TestMatchingVenvAndNodeAreNotFlagged(t *testing.T) {
-	root := t.TempDir()
+	// The temporary folder on macOS is reached through a symlink.
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	makeFile(t, root, "package.json", `{"engines":{"node":"^20.9 || >=22"}}`)
 	makeFile(t, root, ".node-version", "20.x.x")
 	makeFile(t, root, filepath.Join(".venv", "pyvenv.cfg"), "version = 3.12")
