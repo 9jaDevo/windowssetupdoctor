@@ -9,7 +9,7 @@ inputs:
     description: Path to scan within the checked out project.
     default: .
   fail-on:
-    description: Threshold (none, warning, error) for failing the action.
+    description: Minimum severity that fails the action (info, warning, or error). The default (none) reports findings without failing.
     default: none
 outputs:
   report:
@@ -35,7 +35,7 @@ runs:
         DOCTOR_FAIL_ON: ${{ inputs.fail-on }}
       run: |
         $ErrorActionPreference = 'Stop'
-        if ($env:DOCTOR_FAIL_ON -cnotin @('none','warning','error')) { throw 'Invalid fail-on value.' }
+        if ($env:DOCTOR_FAIL_ON -cnotin @('none','info','warning','error')) { throw 'Invalid fail-on value.' }
         if ([IO.Path]::IsPathRooted($env:DOCTOR_PATH)) { throw 'Path must be relative to GITHUB_WORKSPACE.' }
         $project = (Resolve-Path -LiteralPath (Join-Path $env:GITHUB_WORKSPACE $env:DOCTOR_PATH)).ProviderPath
         $relative = [IO.Path]::GetRelativePath($env:GITHUB_WORKSPACE, $project)

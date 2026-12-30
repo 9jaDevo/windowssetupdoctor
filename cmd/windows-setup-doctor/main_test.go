@@ -32,6 +32,58 @@ func TestCLIProducesJSONAndCanFailOnWarning(t *testing.T) {
 	}
 }
 
+func TestCLIFailOnInfo(t *testing.T) {
+	dir := t.TempDir()
+	// A directory in place of the manifest produces only informational findings.
+	if err := os.Mkdir(filepath.Join(dir, "package.json"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		level string
+		exit  int
+	}{
+		{"", 0},
+		{"info", 1},
+		{"warning", 0},
+		{"error", 0},
+	} {
+		args := []string{"scan", "--workspace", dir}
+		if tc.level != "" {
+			args = append(args, "--fail-on", tc.level)
+		}
+		var out, stderr bytes.Buffer
+		exit := run(args, &out, &stderr, emptyEnv)
+		if exit != tc.exit || stderr.Len() != 0 || !strings.Contains(out.String(), "PACKAGE_JSON_SKIPPED") {
+			t.Errorf("%v exit=%d, want %d: %s %s", args, exit, tc.exit, out.String(), stderr.String())
+		}
+	}
+}
+
+func TestFindingsExitCode(t *testing.T) {
+	warning := []doctor.Finding{{Severity: "warning"}}
+	withError := []doctor.Finding{{Severity: "info"}, {Severity: "error"}}
+	for _, tc := range []struct {
+		level    string
+		findings []doctor.Finding
+		exit     int
+	}{
+		{"info", nil, 0},
+		{"warning", nil, 0},
+		{"error", nil, 0},
+		{"info", warning, 1},
+		{"warning", warning, 1},
+		{"error", warning, 0},
+		{"", withError, 0},
+		{"info", withError, 1},
+		{"warning", withError, 1},
+		{"error", withError, 1},
+	} {
+		if exit := findingsExitCode(tc.findings, doctor.Severity(tc.level)); exit != tc.exit {
+			t.Errorf("fail-on=%q findings=%+v exit=%d, want %d", tc.level, tc.findings, exit, tc.exit)
+		}
+	}
+}
+
 func TestCLIVersionAndErrors(t *testing.T) {
 	for _, tc := range []struct {
 		args []string
