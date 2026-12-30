@@ -49,8 +49,15 @@ async function selectedPython(vscode, folder) {
   return {path: null, source: 'Not confirmed. No editor interpreter was passed to the scanner.'};
 }
 
-async function chooseWorkspace(vscode) {
+async function chooseWorkspace(vscode, reportPath) {
   const folders = (vscode.workspace.workspaceFolders || []).filter(f => f.uri.scheme === 'file' && isLocalWindowsPath(f.uri.fsPath));
+  if (reportPath !== undefined) {
+    const folder = folders.find(f => f.uri.fsPath === reportPath);
+    if (!folder) {
+      await vscode.window.showInformationMessage('The report folder is no longer open. Run Scan Setup to choose another folder.');
+    }
+    return folder;
+  }
   if (!folders.length) {
     await vscode.window.showInformationMessage('Open a folder on a local Windows drive before running Windows Setup Doctor.');
     return;
@@ -75,11 +82,14 @@ function setup(vscode, context, options = {}) {
   context.subscriptions.push(output);
 
   let panel;
+  let reportPath;
   context.subscriptions.push({dispose() { panel?.dispose(); }});
   let activeScan = false;
 
   const showOutput = () => output.show(true);
-  async function scan() {
+  const scan = () => scanWorkspace();
+  const rescan = () => panel && scanWorkspace(reportPath);
+  async function scanWorkspace(previousPath) {
     if (platform !== 'win32' || vscode.env.remoteName) {
       return vscode.window.showInformationMessage('Windows Setup Doctor scans local Windows folders only. WSL, SSH, containers, and other remote workspaces are not supported.');
     }
@@ -89,7 +99,7 @@ function setup(vscode, context, options = {}) {
     if (activeScan) return vscode.window.showInformationMessage('A Windows Setup Doctor scan is already running.');
     activeScan = true;
     try {
-      const folder = await chooseWorkspace(vscode);
+      const folder = await chooseWorkspace(vscode, previousPath);
       if (!folder) return;
       const executable = context.asAbsolutePath(path.join('bin', ENGINE_NAME));
       if (!exists(executable)) {
@@ -128,9 +138,13 @@ function setup(vscode, context, options = {}) {
           enableCommandUris: false,
           localResourceRoots: []
         });
-        panel.onDidDispose(() => { panel = undefined; });
+        panel.onDidDispose(() => {
+          panel = undefined;
+          reportPath = undefined;
+        });
       }
       panel.webview.html = reportHtml(data.report, data.scope);
+      reportPath = data.scope.folder;
       panel.reveal();
     } catch (err) {
       output.clear();
@@ -149,6 +163,7 @@ function setup(vscode, context, options = {}) {
 
   context.subscriptions.push(
     vscode.commands.registerCommand('windowsSetupDoctor.scan', scan),
+    vscode.commands.registerCommand('windowsSetupDoctor.rescan', rescan),
     vscode.commands.registerCommand('windowsSetupDoctor.showOutput', showOutput)
   );
   return {scan, showOutput};
