@@ -2,6 +2,7 @@
 package doctor
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"io"
@@ -387,7 +388,7 @@ func readConfig(root, name string) ([]byte, error) {
 	if len(b) > maxConfig {
 		return nil, errors.New("file exceeds the read limit")
 	}
-	return b, nil
+	return bytes.TrimPrefix(b, []byte("\uFEFF")), nil
 }
 
 func loadNodeProject(root string, add func(string, string, string, string, string)) ProjectNode {
