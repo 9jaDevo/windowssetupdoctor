@@ -9,6 +9,17 @@ import sys
 from . import Report, load_report, scan
 
 
+def _timeout(value: str) -> float:
+    message = "expected a timeout greater than 0 and at most 120 seconds"
+    try:
+        seconds = float(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(message) from None
+    if not 0 < seconds <= 120:
+        raise argparse.ArgumentTypeError(message)
+    return seconds
+
+
 def _clean(value: str) -> str:
     # Reports may come from other people. Keep terminal control characters
     # and invalid Unicode surrogates out of the text report.
@@ -34,6 +45,8 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--exe", help="Absolute path to the installed scanner")
     run.add_argument("--workspace", default=".")
     run.add_argument("--editor-python")
+    run.add_argument("--timeout", type=_timeout, default=30, metavar="SECONDS",
+                     help="Scan timeout in seconds, greater than 0 and at most 120 (default 30)")
     run.add_argument("--redact", action="store_true", help="Omit local paths and project settings")
     run.add_argument("--text", action="store_true", help="Print readable findings instead of JSON")
     args = parser.parse_args(argv)
@@ -41,7 +54,8 @@ def main(argv: list[str] | None = None) -> int:
         report = (
             load_report(args.report)
             if args.command == "read"
-            else scan(args.workspace, executable=args.exe, editor_python=args.editor_python, redact=args.redact)
+            else scan(args.workspace, executable=args.exe, editor_python=args.editor_python,
+                      redact=args.redact, timeout=args.timeout)
         )
     except (ValueError, OSError, RuntimeError) as error:
         # Keep terminal control characters and source paths from arbitrary parsing

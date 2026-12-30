@@ -3,6 +3,7 @@ import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { parseReport, scanArguments, scan, resolveExecutable } from '../index.mjs';
 
@@ -31,6 +32,21 @@ test('executes a disposable trusted fixture without a shell', { skip: process.pl
   await writeFile(executable, "#!/bin/sh\ntest \"$1\" = scan && test \"$2\" = --workspace && test \"$3\" = '" + workspace + "' && test \"$4\" = --format && test \"$5\" = json || exit 12\nprintf '%s' '" + JSON.stringify(report) + "'\n", { mode: 0o700 });
   assert.deepEqual(await scan({ executable, workspace }), report);
   await assert.rejects(() => scan({ executable, timeoutMs: 0 }), /Timeout/);
+});
+
+test('CLI validates scan timeouts in seconds before looking up the executable', () => {
+  const cli = fileURLToPath(new URL('../bin/doctor.mjs', import.meta.url));
+  const run = (...args) => spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8' });
+  for (const value of ['0.001', '1.001', '30.5', '120']) {
+    const result = run('scan', '--timeout', value, '--exe', 'relative');
+    assert.match(result.stderr, /absolute path/, value);
+  }
+  for (const value of ['0', '-1', '120.001', '0.0001', 'NaN', 'Infinity', '1s', '0x10']) {
+    const result = run('--timeout=' + value, '--exe', 'relative');
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /timeout.*seconds/i, value);
+  }
+  assert.match(run('read', 'missing.json', '--timeout', '1').stderr, /timeout.*scan/i);
 });
 
 test('CLI reads a saved report and supports --version', async (t) => {
