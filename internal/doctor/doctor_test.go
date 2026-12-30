@@ -95,6 +95,39 @@ func TestMatchingVenvAndNodeAreNotFlagged(t *testing.T) {
 	}
 }
 
+func TestNVMRCComments(t *testing.T) {
+	cases := []struct {
+		name, contents, wantPin, wantFinding string
+	}{
+		{"inline", "20 # active LTS", "20", ""},
+		{"blank and comment lines", "\r\n# Node version\r\n 20.11.0 # pinned\r\n  # end\r\n", "20.11.0", ""},
+		{"only comments", "# Node version pending\n\n # no version\n", "", ""},
+		{"mismatch", "22 # target Node", "22", "NODE_PIN_MISMATCH"},
+		{"multiple versions", "20\n22 # invalid second pin\n", "20\n22", "NODE_PIN_UNSUPPORTED"},
+		{"long comment", "20 # " + strings.Repeat("x", 256), "20", ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			root := t.TempDir()
+			makeFile(t, root, ".nvmrc", c.contents)
+			node := makeFile(t, root, filepath.Join("node", "node.exe"), "not an executable")
+			makeFile(t, root, filepath.Join("node", "npm.cmd"), "not an executable")
+			r, err := mockWindows().scan(Options{Workspace: root, Path: filepath.Dir(node)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if r.Node.NVMRC != c.wantPin {
+				t.Errorf(".nvmrc = %q, want %q", r.Node.NVMRC, c.wantPin)
+			}
+			for _, code := range []string{"NODE_PIN_UNSUPPORTED", "NODE_PIN_MISMATCH"} {
+				if hasCode(r, code) != (c.wantFinding == code) {
+					t.Errorf("unexpected %s result: %+v", code, r.Findings)
+				}
+			}
+		})
+	}
+}
+
 func TestWindowsAppsEntryIsNotProbed(t *testing.T) {
 	root := t.TempDir()
 	alias := makeFile(t, root, filepath.Join("WindowsApps", "python.exe"), "no exec")

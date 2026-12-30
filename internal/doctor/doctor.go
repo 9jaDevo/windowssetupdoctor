@@ -412,10 +412,26 @@ func loadNodeProject(root string, add func(string, string, string, string, strin
 		ptr  *string
 	}{{".nvmrc", &r.NVMRC}, {".node-version", &r.NodeVersion}} {
 		if data, e := readConfig(root, p.name); e == nil {
-			*p.ptr = shortText(string(data))
+			value := string(data)
+			if p.name == ".nvmrc" {
+				value = stripNVMRCComments(value)
+			}
+			*p.ptr = shortText(value)
 		}
 	}
 	return r
+}
+
+// Keep all non-empty version lines so multiple version pins remain invalid.
+func stripNVMRCComments(s string) string {
+	var lines []string
+	for _, line := range strings.Split(s, "\n") {
+		line, _, _ = strings.Cut(line, "#")
+		if line = strings.TrimSpace(line); line != "" {
+			lines = append(lines, line)
+		}
+	}
+	return strings.Join(lines, "\n")
 }
 
 func shortText(s string) string {
