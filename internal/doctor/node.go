@@ -118,6 +118,20 @@ func satisfies(installed release, spec string) (match, known bool) {
 		if len(words) == 0 {
 			return false, false
 		}
+		if len(words) == 3 && words[1] == "-" {
+			low, _, lowOK := parseVersion(words[0], true)
+			high, n, highOK := parseVersion(words[2], true)
+			if !lowOK || !highOK {
+				allKnown = false
+				continue
+			}
+			// The lower bound is zero-filled. Compare only the supplied upper
+			// components so "18 - 20.10" includes every 20.10.x release.
+			if cmp(installed, low) >= 0 && slices.Compare(installed[:n], high[:n]) <= 0 {
+				return true, true
+			}
+			continue
+		}
 		branchMatch, branchKnown := true, true
 		for i := 0; i < len(words); i++ {
 			word, op := words[i], ""
