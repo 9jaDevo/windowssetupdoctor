@@ -15,7 +15,10 @@ console.log(report.findings);
 
 ```text
 windowssetupdoctor scan --workspace . --json
+windowssetupdoctor scan --workspace . --timeout 60
 windowssetupdoctor read doctor.json
 ```
+
+Scans wait up to 30 seconds by default. Use `--timeout` to set a limit from 0.001 to 120 seconds in whole milliseconds. For example, `--timeout 1.5` gives the scanner 1,500 milliseconds.
 
 For a clean-machine diagnosis, use the standalone Windows ZIP from GitHub Releases. The Node adapter needs a working Node install.

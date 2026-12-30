@@ -1,11 +1,14 @@
+import io
 import json
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from windows_setup_doctor import load_report, parse_report, scan
+from windows_setup_doctor.__main__ import main
 
 REPORT = {
     "schemaVersion": 1,
@@ -15,6 +18,22 @@ REPORT = {
 }
 
 class AdapterTests(unittest.TestCase):
+    def test_scan_timeout_seconds(self):
+        for args, expected in [([], 30), (["--timeout", "1.25"], 1.25), (["--timeout=120"], 120)]:
+            with self.subTest(args=args), patch("windows_setup_doctor.__main__.scan", return_value=REPORT) as run:
+                with patch("sys.stdout", new_callable=io.StringIO):
+                    self.assertEqual(main(["scan", *args]), 0)
+                self.assertEqual(run.call_args.kwargs["timeout"], expected)
+
+    def test_invalid_scan_timeout(self):
+        for value in ["0", "-1", "120.001", "NaN", "inf", "1s"]:
+            with self.subTest(value=value), patch("sys.stderr", new_callable=io.StringIO) as err:
+                with self.assertRaises(SystemExit) as caught:
+                    main(["scan", "--timeout", value])
+                self.assertEqual(caught.exception.code, 2)
+                self.assertIn("--timeout", err.getvalue())
+                self.assertIn("seconds", err.getvalue())
+
     def test_schema(self):
         self.assertEqual(parse_report(json.dumps(REPORT)), REPORT)
         self.assertEqual(parse_report(("\ufeff" + json.dumps(REPORT)).encode()), REPORT)

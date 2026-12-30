@@ -14,9 +14,12 @@ for finding in report["findings"]:
 ```text
 python -m windows_setup_doctor read doctor.json
 windowssetupdoctorpy scan --workspace . --exe C:\Tools\windowssetupdoctor.exe
+windowssetupdoctorpy scan --workspace . --timeout 60
 windowssetupdoctorpy read doctor.json --text
 windowssetupdoctorpy scan --workspace . --exe C:\Tools\windowssetupdoctor.exe --redact --text
 ```
+
+Scans wait up to 30 seconds by default. Use `--timeout` to set a limit greater than 0 and at most 120 seconds. Fractional seconds are allowed.
 
 Both commands print JSON by default. Use `--text` to print the findings in a readable format, including suggested fixes when available.
 
