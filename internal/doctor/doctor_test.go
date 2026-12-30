@@ -162,6 +162,44 @@ func TestNVMRCComments(t *testing.T) {
 	}
 }
 
+func TestVoltaNode(t *testing.T) {
+	cases := []struct {
+		name, volta, engines, nvmrc, nodeVersion string
+		conflict, mismatch                       bool
+	}{
+		{"matching pins", "20.11.0", ">=20 <21", "20", "20.11", false, false},
+		{"different nvmrc", "20.11.0", "", "22", "", true, true},
+		{"different patch", "20.11.1", "", "20", "20.11.0", true, true},
+		{"outside engine range", "20.11.0", "^22", "", "", true, false},
+		{"only Volta", "22.0.0", "", "", "", false, true},
+		{"unknown range", "20.11.0", "latest", "", "", false, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			root := t.TempDir()
+			makeFile(t, root, "package.json", `{"volta":{"node":"`+c.volta+`"},"engines":{"node":"`+c.engines+`"}}`)
+			if c.nvmrc != "" {
+				makeFile(t, root, ".nvmrc", c.nvmrc)
+			}
+			if c.nodeVersion != "" {
+				makeFile(t, root, ".node-version", c.nodeVersion)
+			}
+			node := makeFile(t, root, filepath.Join("node", "node.exe"), "not an executable")
+			r, err := mockWindows().scan(Options{Workspace: root, Path: filepath.Dir(node)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			data, err := json.Marshal(r.Node)
+			if err != nil || !strings.Contains(string(data), `"voltaNode":"`+c.volta+`"`) {
+				t.Errorf("missing Volta pin in project requirements: %s, %v", data, err)
+			}
+			if hasCode(r, "NODE_PINS_CONFLICT") != c.conflict || hasCode(r, "NODE_PIN_MISMATCH") != c.mismatch {
+				t.Errorf("unexpected findings: %+v", r.Findings)
+			}
+		})
+	}
+}
+
 func TestWindowsAppsEntryIsNotProbed(t *testing.T) {
 	root := t.TempDir()
 	alias := makeFile(t, root, filepath.Join("WindowsApps", "python.exe"), "no exec")
@@ -182,7 +220,7 @@ func TestWindowsAppsEntryIsNotProbed(t *testing.T) {
 func TestRedactionRemovesPathsAndRawProjectText(t *testing.T) {
 	root := t.TempDir()
 	unique := "PRIVATETESTFIELD"
-	makeFile(t, root, "package.json", `{"engines":{"node":">=22"}}`)
+	makeFile(t, root, "package.json", `{"engines":{"node":">=22"},"volta":{"node":"20.17.1"}}`)
 	makeFile(t, root, ".nvmrc", "lts/"+unique)
 	p := makeFile(t, root, filepath.Join(unique, "node.exe"), "not exec")
 	r, err := mockWindows().scan(Options{Workspace: root, Path: filepath.Dir(p)})
@@ -194,7 +232,7 @@ func TestRedactionRemovesPathsAndRawProjectText(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, private := range []string{unique, "22"} {
+	for _, private := range []string{unique, "22", "20.17.1"} {
 		if strings.Contains(string(data), private) {
 			t.Fatalf("private input retained in report: %s", data)
 		}
