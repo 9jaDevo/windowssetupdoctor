@@ -40,15 +40,16 @@ func run(args []string, stdout, stderr io.Writer, env func(string) string) int {
 	editor := flags.String("editor-python", "", "absolute path reported by the editor")
 	source := flags.String("source", "current-process", "PATH source label (current-process or vscode-extension-host)")
 	redact := flags.Bool("redact", false, "omit raw paths and project configuration in the report")
-	fail := flags.String("fail-on", "", "exit with status 1 if a finding meets this level: warning or error")
+	fail := flags.String("fail-on", "", "exit with status 1 for findings at or above this level (info, warning, or error)")
 	if err := flags.Parse(args); err != nil {
 		if err == flag.ErrHelp {
 			return 0
 		}
 		return 2
 	}
+	threshold := doctor.Severity(*fail)
 	if flags.NArg() != 0 || *format != "text" && *format != "json" ||
-		*fail != "" && *fail != "warning" && *fail != "error" ||
+		*fail != "" && threshold == 0 ||
 		*source != "current-process" && *source != "vscode-extension-host" {
 		fmt.Fprintln(stderr, "Invalid scan options; see --help.")
 		return 2
@@ -72,11 +73,16 @@ func run(args []string, stdout, stderr io.Writer, env func(string) string) int {
 	} else {
 		writeText(stdout, r)
 	}
-	if *fail != "" {
-		for _, f := range r.Findings {
-			if doctor.Severity(f.Severity) >= doctor.Severity(*fail) {
-				return 1
-			}
+	return findingsExitCode(r.Findings, threshold)
+}
+
+func findingsExitCode(findings []doctor.Finding, threshold int) int {
+	if threshold == 0 {
+		return 0
+	}
+	for _, f := range findings {
+		if doctor.Severity(f.Severity) >= threshold {
+			return 1
 		}
 	}
 	return 0
@@ -85,6 +91,7 @@ func run(args []string, stdout, stderr io.Writer, env func(string) string) int {
 func usage(w io.Writer) {
 	fmt.Fprintln(w, "Windows Setup Doctor: read-only Python and Node setup diagnostics")
 	fmt.Fprintln(w, "Usage: windowssetupdoctor scan [--workspace PATH] [--format text|json] [--redact]")
+	fmt.Fprintln(w, "                               [--fail-on info|warning|error]")
 	fmt.Fprintln(w, "       windowssetupdoctor --version")
 	fmt.Fprintln(w, "Exit status: 0 report produced, 1 finding meets --fail-on, 2 usage or scan error.")
 }
