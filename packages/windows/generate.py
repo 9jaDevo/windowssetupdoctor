@@ -10,7 +10,7 @@ import stat
 import struct
 import zipfile
 
-REPO = "https://github.com/Unique50101/windowssetupdoctor"
+REPO = "https://github.com/uniqueopensource/windowssetupdoctor"
 EXE = "windowssetupdoctor.exe"
 ID = "UniqueOSS.WindowsSetupDoctor"
 NAME = "Windows Setup Doctor"

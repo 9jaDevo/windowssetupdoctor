@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Unique50101/windowssetupdoctor/internal/doctor"
+	"github.com/uniqueopensource/windowssetupdoctor/internal/doctor"
 )
 
 func emptyEnv(string) string { return "" }

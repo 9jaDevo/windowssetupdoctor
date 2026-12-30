@@ -24,6 +24,8 @@ For example, a virtual environment picked in the editor and a different Python f
 
 The same ZIP includes `WindowsSetupDoctorApp.exe`. Keep it beside the CLI and double-click it for the [desktop interface](desktop/README.md).
 
+- **Go:** with Go 1.23 or newer, run `go install github.com/uniqueopensource/windowssetupdoctor/cmd/windows-setup-doctor@main` to build the CLI from the main branch. This installs `windows-setup-doctor.exe` in `GOBIN` (by default, the `bin` folder under `GOPATH`). Earlier release tags still use the old module path.
+
 - **npm:** install the [published Node adapter and Windows CLI](https://www.npmjs.com/package/@unique50101/windowssetupdoctor) with `npm install -g @unique50101/windowssetupdoctor`. The bundled scanner supports Windows x64 and ARM64.
 - **Open VSX:** the Windows x64 and ARM64 builds of 1.0.0 have been submitted and are awaiting publisher namespace verification. Use the VS Code Marketplace or the GitHub VSIX downloads in the meantime.
 - **PyPI:** install the [Python adapter](https://pypi.org/project/windowssetupdoctor/) with `python -m pip install windowssetupdoctor`. To run a scan, supply a trusted native Windows executable separately.
