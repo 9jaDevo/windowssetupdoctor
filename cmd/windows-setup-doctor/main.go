@@ -48,10 +48,18 @@ func run(args []string, stdout, stderr io.Writer, env func(string) string) int {
 		return 2
 	}
 	threshold := doctor.Severity(*fail)
-	if flags.NArg() != 0 || *format != "text" && *format != "json" ||
-		*fail != "" && threshold == 0 ||
-		*source != "current-process" && *source != "vscode-extension-host" {
-		fmt.Fprintln(stderr, "Invalid scan options; see --help.")
+	switch {
+	case *format != "text" && *format != "json":
+		fmt.Fprintf(stderr, "Invalid --format %q. Choose text or json.\n", safe(*format))
+		return 2
+	case *source != "current-process" && *source != "vscode-extension-host":
+		fmt.Fprintf(stderr, "Invalid --source %q. Choose current-process or vscode-extension-host.\n", safe(*source))
+		return 2
+	case *fail != "" && threshold == 0:
+		fmt.Fprintf(stderr, "Invalid --fail-on %q. Choose info, warning, or error.\n", safe(*fail))
+		return 2
+	case flags.NArg() != 0:
+		fmt.Fprintf(stderr, "Unexpected argument %q. See --help.\n", safe(flags.Arg(0)))
 		return 2
 	}
 	r, err := doctor.Scan(doctor.Options{Workspace: *root, EditorPython: *editor, Path: env("PATH"),

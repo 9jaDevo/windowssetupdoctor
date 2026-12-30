@@ -13,6 +13,25 @@ import (
 
 func emptyEnv(string) string { return "" }
 
+func TestInvalidScanOptions(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"--format", "xml"}, "Invalid --format \"xml\". Choose text or json.\n"},
+		{[]string{"--source=other"}, "Invalid --source \"other\". Choose current-process or vscode-extension-host.\n"},
+		{[]string{"--fail-on", "critical"}, "Invalid --fail-on \"critical\". Choose info, warning, or error.\n"},
+		{[]string{"--format", "a\n\x1b\u202eb"}, "Invalid --format \"a\ufffd\ufffd\ufffdb\". Choose text or json.\n"},
+		{[]string{"extra"}, "Unexpected argument \"extra\". See --help.\n"},
+	} {
+		var out, stderr bytes.Buffer
+		exit := run(append([]string{"scan"}, tc.args...), &out, &stderr, emptyEnv)
+		if exit != 2 || out.Len() != 0 || stderr.String() != tc.want {
+			t.Errorf("%q: exit=%d stdout=%q stderr=%q, want exit 2, empty stdout and %q", tc.args, exit, out.String(), stderr.String(), tc.want)
+		}
+	}
+}
+
 func TestCLIProducesJSONAndCanFailOnWarning(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "package.json"), []byte(`{"engines":{"node":">=20"}}`), 0600); err != nil {
