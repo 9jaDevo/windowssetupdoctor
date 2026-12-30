@@ -3,9 +3,25 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 
-from . import load_report, scan
+from . import Report, load_report, scan
+
+
+def _clean(value: str) -> str:
+    # Reports may come from other people. Keep terminal control characters
+    # and invalid Unicode surrogates out of the text report.
+    return re.sub(r"[\x00-\x1f\x7f-\x9f\ud800-\udfff]", " ", value)
+
+
+def _show_text(report: Report) -> None:
+    if not report["findings"]:
+        print("No findings in the checks that ran.")
+    for item in report["findings"]:
+        print(f"[{_clean(item['severity'])}] {_clean(item['title'])}: {_clean(item['detail'])}")
+        if item["fix"]:
+            print(f"  Suggested fix: {_clean(item['fix'])}")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -13,11 +29,13 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     saved = sub.add_parser("read", help="Print a validated saved report")
     saved.add_argument("report")
+    saved.add_argument("--text", action="store_true", help="Print readable findings instead of JSON")
     run = sub.add_parser("scan", help="Run a trusted local Windows scanner")
     run.add_argument("--exe", help="Absolute path to the installed scanner")
     run.add_argument("--workspace", default=".")
     run.add_argument("--editor-python")
     run.add_argument("--redact", action="store_true", help="Omit local paths and project settings")
+    run.add_argument("--text", action="store_true", help="Print readable findings instead of JSON")
     args = parser.parse_args(argv)
     try:
         report = (
@@ -31,7 +49,10 @@ def main(argv: list[str] | None = None) -> int:
         public = error if isinstance(error, RuntimeError) else "Input could not be read or is not a supported report. Check the arguments."
         print(str(public), file=sys.stderr)
         return 1
-    print(json.dumps(report, ensure_ascii=True, indent=2))
+    if args.text:
+        _show_text(report)
+    else:
+        print(json.dumps(report, ensure_ascii=True, indent=2))
     return 0
 
 
