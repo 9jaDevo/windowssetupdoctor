@@ -50,6 +50,7 @@ function parseReport(text) {
   }
   const projectNode = [
     ['package.json engines.node', safeText(report.projectNode?.engines, 256)],
+    ['package.json volta.node', safeText(report.projectNode?.voltaNode, 256)],
     ['.nvmrc', safeText(report.projectNode?.nvmrc, 256)],
     ['.node-version', safeText(report.projectNode?.nodeVersion, 256)]
   ].filter(([, requirement]) => requirement);

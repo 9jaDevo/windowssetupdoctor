@@ -2,6 +2,7 @@ package doctor
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -143,24 +144,41 @@ func satisfies(installed release, spec string) (match, known bool) {
 	return false, allKnown
 }
 
+func pinsConflict(a, b string) bool {
+	first, n, ok := parseVersion(a, true)
+	second, m, ok2 := parseVersion(b, true)
+	// A partial pin such as 20.11 agrees with any 20.11.x release.
+	shared := min(n, m)
+	return ok && ok2 && !slices.Equal(first[:shared], second[:shared])
+}
+
 func checkNodeVersions(project ProjectNode, node Tool, add func(string, string, string, string, string)) {
-	first, n, ok := parseVersion(project.NVMRC, true)
-	second, m, ok2 := parseVersion(project.NodeVersion, true)
-	if ok && ok2 && n > 0 && m > 0 {
-		for i := 0; i < n && i < m; i++ {
-			if first[i] != second[i] {
+	pins := []struct{ file, raw string }{
+		{".nvmrc", project.NVMRC},
+		{".node-version", project.NodeVersion},
+		{"package.json volta.node", project.VoltaNode},
+	}
+	for i, pin := range pins {
+		for _, other := range pins[i+1:] {
+			if pinsConflict(pin.raw, other.raw) {
 				add("NODE_PINS_CONFLICT", "warning", "Project files declare different Node versions",
-					".nvmrc: "+project.NVMRC+"; .node-version: "+project.NodeVersion+".",
+					pin.file+": "+pin.raw+"; "+other.file+": "+other.raw+".",
 					"Align those files with the Node version the project is intended to use.")
-				break
 			}
+		}
+	}
+	if volta, _, ok := parseVersion(project.VoltaNode, false); ok && project.Engines != "" {
+		if match, known := satisfies(volta, project.Engines); known && !match {
+			add("NODE_PINS_CONFLICT", "warning", "The Volta pin is outside the project's Node range",
+				"package.json volta.node: "+project.VoltaNode+"; engines.node: "+project.Engines+".",
+				"Align volta.node with the supported engines.node range in package.json.")
 		}
 	}
 	if node.Path == "" {
 		return
 	}
 	v, _, versionOK := parseVersion(node.Version, false)
-	if project.Engines == "" && project.NVMRC == "" && project.NodeVersion == "" {
+	if project.Engines == "" && project.NVMRC == "" && project.NodeVersion == "" && project.VoltaNode == "" {
 		return
 	}
 	if !versionOK {
@@ -182,7 +200,7 @@ func checkNodeVersions(project ProjectNode, node Tool, add func(string, string, 
 				"Select a Node version that satisfies engines.node and rerun the check in a new terminal.")
 		}
 	}
-	for _, pin := range []struct{ file, raw string }{{".nvmrc", project.NVMRC}, {".node-version", project.NodeVersion}} {
+	for _, pin := range pins {
 		if pin.raw == "" {
 			continue
 		}

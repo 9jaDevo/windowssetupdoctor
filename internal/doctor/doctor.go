@@ -57,6 +57,7 @@ type Tool struct {
 
 type ProjectNode struct {
 	Engines     string `json:"engines,omitempty"`
+	VoltaNode   string `json:"voltaNode,omitempty"`
 	NVMRC       string `json:"nvmrc,omitempty"`
 	NodeVersion string `json:"nodeVersion,omitempty"`
 }
@@ -399,11 +400,15 @@ func loadNodeProject(root string, add func(string, string, string, string, strin
 			Engines struct {
 				Node string `json:"node"`
 			} `json:"engines"`
+			Volta struct {
+				Node string `json:"node"`
+			} `json:"volta"`
 		}
 		if e := json.Unmarshal(b, &p); e != nil {
 			add("PACKAGE_JSON_INVALID", "warning", "package.json could not be parsed", "The file is not valid JSON or its Node requirement is not a string.", "Fix package.json before trusting its Node requirement.")
 		} else {
 			r.Engines = shortText(p.Engines.Node)
+			r.VoltaNode = shortText(p.Volta.Node)
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
 		add("PACKAGE_JSON_SKIPPED", "info", "package.json was not inspected", "It may be oversized, inaccessible, or outside the workspace.", "Keep the package manifest as a readable local file within the workspace.")
