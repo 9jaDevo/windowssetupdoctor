@@ -309,7 +309,25 @@ func TestStableNodeRangeChecks(t *testing.T) {
 		{"0.9.8", "^0", true, true},
 		{"20.5.0", "<=20", true, true},
 		{"20.9.9", ">20", false, true},
-		{"20.8.1", "18.1.0 - 22.1.0", false, false},
+		{"20.8.1", "18.1.0 - 22.1.0", true, true},
+		{"17.99.0", "18 - 20", false, true},
+		{"18.0.0", "18 - 20", true, true},
+		{"20.19.1", "18 - 20", true, true},
+		{"21.0.0", "18 - 20", false, true},
+		{"18.1.9", "18.2 - 20.10", false, true},
+		{"18.2.0", "18.2.0 - 20.10.0", true, true},
+		{"20.10.0", "18.2.0 - 20.10.0", true, true},
+		{"20.10.1", "18.2.0 - 20.10.0", false, true},
+		{"20.10.9", "18.2  -  20.10", true, true},
+		{"20.11.0", "18.2 - 20.10", false, true},
+		{"20.11.0", "18.x - 20.x", true, true},
+		{"22.0.0", "20 - *", true, true},
+		{"22.0.0", "18 - 20 || >=22", true, true},
+		{"21.0.0", "18 - 20 || >=22", false, true},
+		{"20.8.1", "18 - 20.10.0-rc.1", false, false},
+		{"20.8.1", ">=18 - 20", false, false},
+		{"20.8.1", "18-20", false, false},
+		{"20.8.1", "18 - 20 <21", false, false},
 		{"20.8.1", "lts/*", false, false},
 		{"22.4.1", ">=22 || >=28.0.0-pre.1", true, true},
 		{"20.8.1", ">=22 || >=28.0.0-pre.1", false, false},
@@ -326,6 +344,20 @@ func TestStableNodeRangeChecks(t *testing.T) {
 				t.Fatalf("match %t equal to %t, known %t equal to %t", got, c.match, known, c.known)
 			}
 		})
+	}
+}
+
+func TestNodeHyphenRangeChecksInstalledVersionAndVolta(t *testing.T) {
+	root := t.TempDir()
+	makeFile(t, root, "package.json", `{"engines":{"node":"18 - 20.10"},"volta":{"node":"21.0.0"}}`)
+	node := makeFile(t, root, filepath.Join("node", "node.exe"), "not an executable")
+	r, err := mockWindows().scan(Options{Workspace: root, Path: filepath.Dir(node)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	requireCodes(t, r, "NODE_ENGINE_MISMATCH", "NODE_PINS_CONFLICT")
+	if hasCode(r, "NODE_RANGE_UNSUPPORTED") {
+		t.Fatal("valid hyphen range reported as unsupported")
 	}
 }
 
