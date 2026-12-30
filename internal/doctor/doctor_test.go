@@ -95,6 +95,40 @@ func TestMatchingVenvAndNodeAreNotFlagged(t *testing.T) {
 	}
 }
 
+func TestNodeProjectAcceptsLeadingUTF8BOM(t *testing.T) {
+	const bom = "\uFEFF"
+	root := t.TempDir()
+	makeFile(t, root, "package.json", bom+`{"engines":{"node":">=20"}}`)
+	makeFile(t, root, ".nvmrc", bom+"# active LTS\r\n20\r\n")
+	makeFile(t, root, ".node-version", bom+"20.11.0\r\n")
+	r, err := mockWindows().scan(Options{Workspace: root})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Node.Engines != ">=20" {
+		t.Errorf("package.json engines.node = %q, want >=20", r.Node.Engines)
+	}
+	if r.Node.NVMRC != "20" {
+		t.Errorf(".nvmrc = %q, want 20", r.Node.NVMRC)
+	}
+	if r.Node.NodeVersion != "20.11.0" {
+		t.Errorf(".node-version = %q, want 20.11.0", r.Node.NodeVersion)
+	}
+	if hasCode(r, "PACKAGE_JSON_INVALID") {
+		t.Errorf("valid package.json flagged as invalid: %+v", r.Findings)
+	}
+}
+
+func TestMalformedPackageJSONWithLeadingUTF8BOM(t *testing.T) {
+	root := t.TempDir()
+	makeFile(t, root, "package.json", "\uFEFF{bad json")
+	r, err := mockWindows().scan(Options{Workspace: root})
+	if err != nil {
+		t.Fatal(err)
+	}
+	requireCodes(t, r, "PACKAGE_JSON_INVALID")
+}
+
 func TestNVMRCComments(t *testing.T) {
 	cases := []struct {
 		name, contents, wantPin, wantFinding string
