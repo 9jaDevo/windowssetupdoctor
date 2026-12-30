@@ -14,6 +14,10 @@ for finding in report["findings"]:
 ```text
 python -m windows_setup_doctor read doctor.json
 windowssetupdoctorpy scan --workspace . --exe C:\Tools\windowssetupdoctor.exe
+windowssetupdoctorpy read doctor.json --text
+windowssetupdoctorpy scan --workspace . --exe C:\Tools\windowssetupdoctor.exe --redact --text
 ```
+
+Both commands print JSON by default. Use `--text` to print the findings in a readable format, including suggested fixes when available.
 
 Only provide a scanner binary you trust. Reports may contain local paths; review them before sharing.

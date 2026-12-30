@@ -34,6 +34,47 @@ class AdapterTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "4 MiB"):
                 load_report(file)
 
+    def test_text_report_and_json_default(self):
+        report = REPORT | {
+            "findings": [
+                {
+                    "code": "NODE",
+                    "severity": "warn\x1b[31m",
+                    "title": "Node\r\nversion",
+                    "detail": "Look\x00here\x7f\x9b\ud800",
+                    "fix": "Try\x07this",
+                },
+                REPORT["findings"][0],
+            ]
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            file = Path(directory) / "report.json"
+            file.write_text(json.dumps(report))
+            cmd = [sys.executable, "-m", "windows_setup_doctor", "read", str(file)]
+            default = subprocess.run(cmd, capture_output=True, check=True)
+            self.assertEqual(json.loads(default.stdout), report)
+            run = subprocess.run(cmd + ["--text"], capture_output=True, check=True)
+            self.assertEqual(
+                run.stdout.decode().splitlines(),
+                [
+                    "[warn [31m] Node  version: Look here   ",
+                    "  Suggested fix: Try this",
+                    "[warning] Different Node: fixture",
+                ],
+            )
+            self.assertEqual(run.stderr, b"")
+
+    def test_text_empty_findings(self):
+        with tempfile.TemporaryDirectory() as directory:
+            file = Path(directory) / "report.json"
+            file.write_text(json.dumps(REPORT | {"findings": []}))
+            run = subprocess.run(
+                [sys.executable, "-m", "windows_setup_doctor", "read", str(file), "--text"],
+                capture_output=True,
+                check=True,
+            )
+            self.assertEqual(run.stdout.decode().strip(), "No findings in the checks that ran.")
+
     @unittest.skipIf(sys.platform == "win32", "Test fixture is a POSIX launcher; Windows needs a native fixture")
     def test_native_adapter(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -46,6 +87,20 @@ class AdapterTests(unittest.TestCase):
             )
             file.chmod(0o700)
             self.assertEqual(scan(workspace, executable=file), REPORT)
+            command = [
+                sys.executable, "-m", "windows_setup_doctor", "scan",
+                "--workspace", str(workspace), "--exe", str(file),
+            ]
+            default = subprocess.run(command, capture_output=True, check=True)
+            self.assertEqual(json.loads(default.stdout), REPORT)
+            text = subprocess.run(command + ["--text"], capture_output=True, check=True)
+            self.assertEqual(text.stdout.decode().strip(), "[warning] Different Node: fixture")
+            file.write_text(
+                "#!/bin/sh\ntest \"$6\" = --redact || exit 13\n"
+                f"printf '%s' '{json.dumps(REPORT)}'\n"
+            )
+            redacted = subprocess.run(command + ["--text", "--redact"], capture_output=True, check=True)
+            self.assertEqual(redacted.stdout.decode().strip(), "[warning] Different Node: fixture")
             with self.assertRaisesRegex(ValueError, "absolute"):
                 scan(workspace, executable=file, editor_python="unsafe-relative")
             with self.assertRaisesRegex(ValueError, "Timeout"):
