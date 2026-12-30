@@ -104,6 +104,50 @@ func TestCLIVersionAndErrors(t *testing.T) {
 	}
 }
 
+func TestCLIProjectNodeTextAndRedaction(t *testing.T) {
+	dir := t.TempDir()
+	for file, contents := range map[string]string{
+		"package.json":  `{"engines":{"node":">=20"},"volta":{"node":"22.14.0"}}`,
+		".nvmrc":        "22 # current\n",
+		".node-version": "22.13.1\n",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, file), []byte(contents), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var out, stderr bytes.Buffer
+	args := []string{"scan", "--workspace", dir}
+	if exit := run(args, &out, &stderr, emptyEnv); exit != 0 {
+		t.Fatalf("exit=%d error=%s", exit, stderr.String())
+	}
+	want := "Project Node requirements:\npackage.json engines.node: >=20\npackage.json volta.node: 22.14.0\n.nvmrc: 22\n.node-version: 22.13.1\n"
+	if !strings.Contains(out.String(), want) {
+		t.Fatalf("missing project requirements: %s", out.String())
+	}
+	out.Reset()
+	if exit := run(append(args, "--redact"), &out, &stderr, emptyEnv); exit != 0 {
+		t.Fatalf("exit=%d error=%s", exit, stderr.String())
+	}
+	for _, private := range []string{"Project Node requirements:", ">=20", "22.14.0", "22.13.1", dir} {
+		if strings.Contains(out.String(), private) {
+			t.Fatalf("project data in redacted report: %s", out.String())
+		}
+	}
+}
+
+func TestTextReportOnlyPrintsPresentRequirements(t *testing.T) {
+	var out bytes.Buffer
+	writeText(&out, doctor.Report{})
+	if strings.Contains(out.String(), "Project Node requirements:") {
+		t.Fatalf("unexpected empty section: %s", out.String())
+	}
+	out.Reset()
+	writeText(&out, doctor.Report{Node: doctor.ProjectNode{NVMRC: "20\n22\x1b"}})
+	if !strings.Contains(out.String(), "Project Node requirements:\n.nvmrc: 20�22�\n\nNo findings") {
+		t.Fatalf("expected one sanitized requirement before the summary: %q", out.String())
+	}
+}
+
 func TestTextReportEscapesTerminalAndBidiControls(t *testing.T) {
 	var out bytes.Buffer
 	r := doctor.Report{Platform: "a", Workspace: "foo\x1b[5m\u202e\nbar", Findings: []doctor.Finding{{Title: "title", Detail: "bad\rline"}}}

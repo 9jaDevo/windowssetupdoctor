@@ -108,6 +108,19 @@ func writeText(w io.Writer, r doctor.Report) {
 		}
 		fmt.Fprintf(w, "%-14s %s\n", safe(t.Name)+":", safe(p))
 	}
+	if r.Node != (doctor.ProjectNode{}) {
+		fmt.Fprintln(w, "\nProject Node requirements:")
+		for _, req := range []struct{ label, value string }{
+			{"package.json engines.node", r.Node.Engines},
+			{"package.json volta.node", r.Node.VoltaNode},
+			{".nvmrc", r.Node.NVMRC},
+			{".node-version", r.Node.NodeVersion},
+		} {
+			if req.value != "" {
+				fmt.Fprintf(w, "%s: %s\n", req.label, safe(req.value))
+			}
+		}
+	}
 	if len(r.Findings) == 0 {
 		fmt.Fprintln(w, "\nNo findings in the checks performed.")
 		return
