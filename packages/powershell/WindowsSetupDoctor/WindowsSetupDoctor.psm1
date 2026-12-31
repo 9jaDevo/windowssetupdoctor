@@ -65,33 +65,56 @@ function Read-WindowsSetupDoctorReport {
     return ConvertFrom-WsdReport -Json $text
 }
 
-function Test-WsdPlainPath([IO.FileSystemInfo] $Item) {
-    # A junction in any parent can redirect an otherwise local absolute path.
-    while ($null -ne $Item) {
-        if ($Item.Attributes -band [IO.FileAttributes]::ReparsePoint) { return $false }
-        $Item = if ($Item -is [IO.FileInfo]) { $Item.Directory } else { $Item.Parent }
+function Resolve-WsdPath([string] $Path, [int] $Depth = 0) {
+    if ($Depth -gt 32) { throw [IO.IOException]::new('Too many links.') }
+    $full = [IO.Path]::GetFullPath($Path)
+    if ($full -notmatch '^[a-zA-Z]:[\\/]' -or
+        [IO.DriveInfo]::new($full.Substring(0, 1)).DriveType -eq [IO.DriveType]::Network) {
+        throw [IO.IOException]::new('Scanner discovery requires a local path.')
     }
-    return $true
+    # Follow one link at a time, including junctions in parent directories.
+    $actual = [IO.Path]::GetPathRoot($full)
+    foreach ($part in $full.Substring($actual.Length).Split('\', [StringSplitOptions]::RemoveEmptyEntries)) {
+        $next = [IO.Path]::Combine($actual, $part)
+        $attributes = [IO.File]::GetAttributes($next)
+        if ($attributes -band [IO.FileAttributes]::ReparsePoint) {
+            $item = if ($attributes -band [IO.FileAttributes]::Directory) {
+                [IO.DirectoryInfo]::new($next)
+            } else {
+                [IO.FileInfo]::new($next)
+            }
+            $target = $item.ResolveLinkTarget($false)
+            if ($null -eq $target) { throw [IO.IOException]::new('Cannot resolve link.') }
+            $actual = Resolve-WsdPath $target.FullName ($Depth + 1)
+        } else {
+            $actual = $next
+        }
+    }
+    return $actual
 }
 
 function Find-WsdScanner([IO.DirectoryInfo] $Workspace) {
     $current = Get-Item -LiteralPath . -ErrorAction Stop
-    if ($current -isnot [IO.DirectoryInfo] -or
-        -not (Test-WsdPlainPath $current) -or -not (Test-WsdPlainPath $Workspace)) {
+    if ($current -isnot [IO.DirectoryInfo]) {
         throw 'Cannot safely search PATH from this folder. Pass a trusted absolute path with -Executable.'
     }
     # Keep a trailing separator so a sibling like "project tools" is still eligible.
     $roots = foreach ($dir in @($Workspace, $current)) {
         $dir.FullName.TrimEnd('\') + '\'
+        (Resolve-WsdPath $dir.FullName).TrimEnd('\') + '\'
     }
-    foreach ($entry in (([string]$env:PATH).Split(';') | Select-Object -First 128)) {
+    :entries foreach ($entry in (([string]$env:PATH).Split(';') | Select-Object -First 128)) {
         if ($entry -notmatch '^[a-zA-Z]:[\\/]') { continue }
         try {
-            if ([IO.DriveInfo]::new($entry.Substring(0, 1)).DriveType -eq [IO.DriveType]::Network) { continue }
-            $candidate = [IO.FileInfo]::new([IO.Path]::Combine($entry, 'windowssetupdoctor.exe'))
-            if ($candidate.FullName.StartsWith($roots[0], [StringComparison]::OrdinalIgnoreCase) -or
-                $candidate.FullName.StartsWith($roots[1], [StringComparison]::OrdinalIgnoreCase)) { continue }
-            if ($candidate.Exists -and (Test-WsdPlainPath $candidate)) { return $candidate.FullName }
+            $candidate = [IO.Path]::GetFullPath([IO.Path]::Combine($entry, 'windowssetupdoctor.exe'))
+            foreach ($root in $roots) {
+                if ($candidate.StartsWith($root, [StringComparison]::OrdinalIgnoreCase)) { continue entries }
+            }
+            $actual = Resolve-WsdPath $candidate
+            foreach ($root in $roots) {
+                if ($actual.StartsWith($root, [StringComparison]::OrdinalIgnoreCase)) { continue entries }
+            }
+            if ([IO.File]::Exists($actual)) { return $actual }
         } catch [ArgumentException], [NotSupportedException], [IO.IOException], [UnauthorizedAccessException] {
             continue
         }

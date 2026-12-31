@@ -12,9 +12,10 @@ Read-WindowsSetupDoctorReport -LiteralPath ./doctor.json
 ```
 
 When `-Executable` is omitted, the module checks the first 128 PATH entries for
-`windowssetupdoctor.exe`. It skips relative paths, network drives, UNC entries, the workspace,
-the current folder and their subfolders. Automatic discovery also excludes
-links and junctions. If your working folder or installation uses a link, or
-if you don't trust every directory on PATH, pass a trusted absolute path.
+`windowssetupdoctor.exe`. It follows links and junctions, including links
+created by WinGet. Both the PATH location and the resolved executable must be
+on a local drive outside the workspace and the current folder, including their
+subfolders. Relative paths, network drives and UNC entries are skipped. If you
+don't trust every directory on PATH, pass a trusted absolute path.
 
 To validate locally, first use `Test-ModuleManifest ./WindowsSetupDoctor/WindowsSetupDoctor.psd1` and then import the module. Before publishing, run the module against the native CLI on Windows. Gallery publishing requires an authorized publisher and the standard PowerShell Gallery `Publish-Module` process. No credentials are required to run the module.
