@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -111,6 +112,16 @@ func (s scanner) scan(o Options) (Report, error) {
 	if limited {
 		add("PATH_LIMIT", "info", "PATH scan reached its entry limit",
 			"Later search directories may not have been inspected.", "Review the current session's PATH for repeated or unnecessary entries.")
+	}
+	var missing []string
+	for _, dir := range dirs {
+		if _, err := s.stat(dir); errors.Is(err, os.ErrNotExist) {
+			missing = append(missing, dir)
+		}
+	}
+	if len(missing) > 0 {
+		add("PATH_MISSING_FOLDERS", "info", "Missing PATH folders: "+strconv.Itoa(len(missing)),
+			strings.Join(missing, "; "), "Check whether these folders still belong to installed tools before editing PATH.")
 	}
 	opts := [4][]string{
 		{"python", "python3"}, {"pip", "pip3"}, {"node"}, {"npm"},

@@ -309,6 +309,41 @@ func TestInvalidManifestDoesNotStopReport(t *testing.T) {
 	requireCodes(t, r, "PACKAGE_JSON_INVALID", "NODE_NOT_FOUND", "PYTHON_NOT_FOUND")
 }
 
+func TestMissingPathFolders(t *testing.T) {
+	root := t.TempDir()
+	first := filepath.Join(root, "GoneTool")
+	second := filepath.Join(root, "OldBin")
+	denied := filepath.Join(root, "Restricted")
+	s := mockWindows()
+	s.stat = func(path string) (os.FileInfo, error) {
+		if path == denied {
+			return nil, os.ErrPermission
+		}
+		return os.Stat(path)
+	}
+	path := strings.Join([]string{first, root, denied, first, "relative", second}, ";")
+	r, err := s.scan(Options{Workspace: root, Path: path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Findings) != 1 {
+		t.Fatalf("expected one finding, got %+v", r.Findings)
+	}
+	f := r.Findings[0]
+	if f.Code != "PATH_MISSING_FOLDERS" || f.Severity != "info" || !strings.Contains(f.Title, "2") || f.Detail != first+"; "+second {
+		t.Fatalf("unexpected missing folders: %+v", f)
+	}
+	redacted := r.Redacted().Findings[0]
+	if redacted.Detail != "[redacted]" || redacted.Title != f.Title {
+		t.Fatalf("unexpected redacted finding: %+v", redacted)
+	}
+	for _, dir := range []string{first, second} {
+		if _, err := os.Stat(dir); !os.IsNotExist(err) {
+			t.Fatalf("expected %s to remain absent, got %v", dir, err)
+		}
+	}
+}
+
 func TestPathLimitAndRelativeEntries(t *testing.T) {
 	d := t.TempDir()
 	dirs, limited := parsePath(strings.Repeat("relative;", maxPathEntries)+d, true)
