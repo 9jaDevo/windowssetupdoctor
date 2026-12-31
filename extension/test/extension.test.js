@@ -229,6 +229,13 @@ test('malformed and wrong-version reports are rejected without leaking raw outpu
   assert.doesNotMatch(mock.output.text,/private message/);
 });
 
+test('a package manager alone produces a requirements row', () => {
+  const report = parseReport(JSON.stringify({schemaVersion: 1, findings: [], projectNode: {packageManager: 'pnpm'}}));
+  const scope = {folder: folderPath, pythonSource: ''};
+  assert.match(plainText(report, scope), /package\.json packageManager: pnpm/);
+  assert.match(reportHtml(report, scope), /package\.json packageManager.*pnpm/);
+});
+
 test('untrusted fields are escaped and empty results are explicit', () => {
   const report = parseReport(JSON.stringify({schemaVersion:1,findings:[{
     title:'<script>bad</script>\u202E',severity:'__proto__',fix:'<a href="command:exit">x</a>'

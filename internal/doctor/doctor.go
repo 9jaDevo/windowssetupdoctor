@@ -58,11 +58,12 @@ type Tool struct {
 }
 
 type ProjectNode struct {
-	Engines     string `json:"engines,omitempty"`
-	NPMEngines  string `json:"npmEngines,omitempty"`
-	VoltaNode   string `json:"voltaNode,omitempty"`
-	NVMRC       string `json:"nvmrc,omitempty"`
-	NodeVersion string `json:"nodeVersion,omitempty"`
+	PackageManager string `json:"packageManager,omitempty"`
+	Engines        string `json:"engines,omitempty"`
+	NPMEngines     string `json:"npmEngines,omitempty"`
+	VoltaNode      string `json:"voltaNode,omitempty"`
+	NVMRC          string `json:"nvmrc,omitempty"`
+	NodeVersion    string `json:"nodeVersion,omitempty"`
 }
 
 type scanner struct {
@@ -212,7 +213,23 @@ func (s scanner) scan(o Options) (Report, error) {
 			"package.json engines.npm: "+r.Node.NPMEngines+". The launcher was not run and its file version may differ from npm.",
 			"Compare the project's requirement with the version reported by an npm installation you trust.")
 	}
-	if npm.Path == "" && ((node.Path != "" && nodeProject) || r.Node.NPMEngines != "") {
+	manager := r.Node.PackageManager
+	if manager != "" {
+		tool := npm
+		if manager != "npm" {
+			names := []string{manager}
+			if win {
+				names = []string{manager + ".exe", manager + ".cmd", manager + ".ps1", manager + ".bat"}
+			}
+			tool = s.lookup(manager, names, dirs, win)
+			r.Tools = append(r.Tools, tool)
+		}
+		if tool.Path == "" {
+			add("PACKAGE_MANAGER_NOT_FOUND", "warning", "Declared package manager "+manager+" was not found on PATH",
+				"package.json declares "+r.Node.PackageManager+".", "Check the declared manager's installation and PATH. If you use Corepack, check its shims.")
+		}
+	}
+	if npm.Path == "" && manager != "npm" && ((manager == "" && node.Path != "" && nodeProject) || r.Node.NPMEngines != "") {
 		add("NPM_NOT_FOUND", "info", "An npm launcher was not found on PATH",
 			"No matching npm launcher was found in the inspected PATH entries.", "Check the project's package manager and your PATH; don't reinstall until you've chosen the intended toolchain.")
 	}
@@ -457,7 +474,8 @@ func loadNodeProject(root string, add func(string, string, string, string, strin
 	b, err := readConfig(root, "package.json")
 	if err == nil {
 		var p struct {
-			Engines struct {
+			PackageManager json.RawMessage `json:"packageManager"`
+			Engines        struct {
 				Node string          `json:"node"`
 				NPM  json.RawMessage `json:"npm"`
 			} `json:"engines"`
@@ -469,6 +487,14 @@ func loadNodeProject(root string, add func(string, string, string, string, strin
 			add("PACKAGE_JSON_INVALID", "warning", "package.json could not be parsed", "The file is not valid JSON or its Node requirement is not a string.", "Fix package.json before trusting its Node requirement.")
 		} else {
 			r.Engines = shortText(p.Engines.Node)
+			// Only known launcher names may be joined to PATH directories.
+			var declaration string
+			if json.Unmarshal(p.PackageManager, &declaration) == nil {
+				name, version, ok := strings.Cut(declaration, "@")
+				if ok && strings.TrimSpace(version) != "" && (name == "npm" || name == "pnpm" || name == "yarn") {
+					r.PackageManager = name
+				}
+			}
 			if raw := p.Engines.NPM; raw != nil {
 				var spec string
 				if json.Unmarshal(raw, &spec) != nil || strings.TrimSpace(spec) == "" {

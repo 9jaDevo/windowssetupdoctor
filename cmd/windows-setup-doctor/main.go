@@ -119,6 +119,7 @@ func writeText(w io.Writer, r doctor.Report) {
 	if r.Node != (doctor.ProjectNode{}) {
 		fmt.Fprintln(w, "\nProject Node requirements:")
 		for _, req := range []struct{ label, value string }{
+			{"package.json packageManager", r.Node.PackageManager},
 			{"package.json engines.node", r.Node.Engines},
 			{"package.json engines.npm", r.Node.NPMEngines},
 			{"package.json volta.node", r.Node.VoltaNode},

@@ -404,6 +404,50 @@ func TestPathLimitAndRelativeEntries(t *testing.T) {
 	}
 }
 
+func TestDeclaredPackageManager(t *testing.T) {
+	for _, name := range []string{"npm", "pnpm", "yarn"} {
+		t.Run(name, func(t *testing.T) {
+			root, bin := t.TempDir(), t.TempDir()
+			makeFile(t, root, "package.json", `{"packageManager":"`+name+`@9.0.0"}`)
+			makeFile(t, bin, "node.exe", "")
+			o := Options{Workspace: root, Path: bin}
+			missing, err := mockWindows().scan(o)
+			if err != nil {
+				t.Fatal(err)
+			}
+			requireCodes(t, missing, "PACKAGE_MANAGER_NOT_FOUND")
+			if hasCode(missing, "NPM_NOT_FOUND") {
+				t.Error("unexpected extra npm finding")
+			}
+			for _, f := range missing.Findings {
+				if f.Code == "PACKAGE_MANAGER_NOT_FOUND" && (!strings.Contains(f.Title, name) || !strings.Contains(f.Fix, "Corepack")) {
+					t.Errorf("missing guidance: %+v", f)
+				}
+			}
+			launcher := makeFile(t, bin, name+".cmd", "not executable")
+			found, err := mockWindows().scan(o)
+			if err != nil || hasCode(found, "PACKAGE_MANAGER_NOT_FOUND") || hasCode(found, "NPM_NOT_FOUND") {
+				t.Fatalf("unexpected result: %+v, %v", found, err)
+			}
+			for _, tool := range found.Tools {
+				if tool.Name == name && tool.Path == launcher {
+					return
+				}
+			}
+			t.Errorf("launcher missing from tools: %+v", found.Tools)
+		})
+	}
+}
+
+func TestPackageManagerNameDoesNotBecomeAPath(t *testing.T) {
+	root := t.TempDir()
+	makeFile(t, root, "package.json", `{"engines":{"node":"20"},"packageManager":"../other@1"}`)
+	r, err := mockWindows().scan(Options{Workspace: root, Path: root})
+	if err != nil || r.Node.Engines != "20" || r.Node.PackageManager != "" || hasCode(r, "PACKAGE_MANAGER_NOT_FOUND") {
+		t.Fatalf("unexpected result: %+v, %v", r, err)
+	}
+}
+
 func TestSkippedPathEntriesAreCountedWithoutDisclosingPaths(t *testing.T) {
 	root := t.TempDir()
 	path := strings.Join([]string{
