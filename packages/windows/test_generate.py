@@ -37,7 +37,7 @@ class ManifestTests(unittest.TestCase):
             self.assertEqual(scoop["bin"], "windowssetupdoctor.exe")
             for path, arch in [(x64, "64bit"), (arm64, "arm64")]:
                 digest = hashlib.sha256(path.read_bytes()).hexdigest()
-                url = "https://github.com/Unique50101/windowssetupdoctor/releases/download/v1.0.0/" + path.name
+                url = "https://github.com/uniqueopensource/windowssetupdoctor/releases/download/v1.0.0/" + path.name
                 self.assertEqual(scoop["architecture"][arch], {"url": url, "hash": digest})
                 self.assertIn(url, winget)
                 self.assertIn(digest.upper(), winget)

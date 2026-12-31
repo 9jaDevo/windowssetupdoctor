@@ -9,7 +9,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/Unique50101/windowssetupdoctor/internal/doctor"
+	"github.com/uniqueopensource/windowssetupdoctor/internal/doctor"
 )
 
 var version = "dev"
