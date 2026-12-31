@@ -180,6 +180,9 @@ func (s scanner) scan(o Options) (Report, error) {
 		add("PYTHON_WINDOWS_APPS_ALIAS", "warning", "PATH finds a WindowsApps Python entry first",
 			python.Path+" may be a Microsoft Store alias; it was not executed.", "Check which Python should run. If the entry redirects to the Store rather than your intended install, use Manage App Execution Aliases or adjust the order of your user PATH.")
 	}
+	if python.Path != "" {
+		checkPythonPin(realRoot, python, add)
+	}
 	if len(python.Candidates) > 1 {
 		add("PYTHON_MULTIPLE_PATHS", "info", "Multiple Python installations appear on PATH",
 			strings.Join(python.Candidates, "; "), "Check the first path against your editor's selected interpreter before installing dependencies.")

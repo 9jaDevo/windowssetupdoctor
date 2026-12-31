@@ -1,0 +1,52 @@
+package doctor
+
+import (
+	"errors"
+	"os"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+// CPython's PCbuild/python.props encodes the third Windows file-version
+// component as 1000*micro + 10*releaseLevel + serial. A final release ends
+// in 150. The fourth component is the Python API version, not a patch number.
+func pythonRelease(raw string) (release, bool) {
+	parts := strings.Split(raw, ".")
+	if len(parts) != 4 {
+		return release{}, false
+	}
+	var fields [4]int
+	for i, part := range parts {
+		n, err := strconv.ParseUint(part, 10, 16)
+		if err != nil {
+			return release{}, false
+		}
+		fields[i] = int(n)
+	}
+	if fields[0] == 0 || fields[2]%1000 != 150 || fields[3] == 0 {
+		return release{}, false
+	}
+	return release{fields[0], fields[1], fields[2] / 1000}, true
+}
+
+func checkPythonPin(root string, python Tool, add func(string, string, string, string, string)) {
+	data, err := readConfig(root, ".python-version")
+	if errors.Is(err, os.ErrNotExist) {
+		return
+	}
+	pin := strings.TrimSpace(string(data))
+	want, n, ok := parseVersion(pin, true)
+	have, known := pythonRelease(python.Version)
+	if err != nil || !ok || n == 0 || !known || python.Evidence != "windows-file-version" {
+		add("PYTHON_PIN_UNVERIFIED", "info", "The Python pin could not be verified",
+			"Comparing .python-version requires a numeric pin and a recognizable Python file version.",
+			"Check the project's pin and the interpreter selected by your Python manager.")
+		return
+	}
+	if !slices.Equal(want[:n], have[:n]) {
+		add("PYTHON_PIN_MISMATCH", "warning", "Python does not match .python-version",
+			".python-version requests "+pin+", but PATH selects Python "+have.String()+".",
+			"Select the intended Python environment and rescan in a fresh terminal.")
+	}
+}
