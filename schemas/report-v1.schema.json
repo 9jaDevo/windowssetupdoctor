@@ -1,0 +1,53 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Windows Setup Doctor report (version 1)",
+  "description": "JSON output of scan, with or without --redact.",
+  "type": "object",
+  "required": ["schemaVersion", "platform", "architecture", "workspace", "source", "findings", "tools", "projectNode"],
+  "properties": {
+    "schemaVersion": { "type": "integer", "const": 1 },
+    "platform": { "type": "string" },
+    "architecture": { "type": "string" },
+    "workspace": { "type": "string" },
+    "source": { "type": "string" },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["code", "severity", "title", "detail", "fix"],
+        "properties": {
+          "code": { "type": "string" },
+          "severity": { "enum": ["info", "warning", "error"] },
+          "title": { "type": "string" },
+          "detail": { "type": "string" },
+          "fix": { "type": "string" }
+        }
+      }
+    },
+    "tools": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+          "name": { "type": "string" },
+          "path": { "type": "string" },
+          "version": { "type": "string" },
+          "evidence": { "type": "string" },
+          "candidates": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "projectNode": {
+      "type": "object",
+      "properties": {
+        "packageManager": { "type": "string" },
+        "engines": { "type": "string" },
+        "npmEngines": { "type": "string" },
+        "voltaNode": { "type": "string" },
+        "nvmrc": { "type": "string" },
+        "nodeVersion": { "type": "string" }
+      }
+    }
+  }
+}

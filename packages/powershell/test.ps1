@@ -20,6 +20,22 @@ try {
     if ($NativeExecutable) {
         $report = Invoke-WindowsSetupDoctor -Workspace $temp -Executable $NativeExecutable -Redact
         if ($report.platform -ne 'windows' -or $report.schemaVersion -ne 1) { throw 'Native run check failed.' }
+
+        $schema = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../../schemas/report-v1.schema.json') -Raw
+        '{"engines":{"node":">=22"}}' | Set-Content -LiteralPath (Join-Path $temp 'package.json')
+        foreach ($redact in @($false, $true)) {
+            $scanArgs = @('scan', '--workspace', $temp, '--format', 'json')
+            if ($redact) { $scanArgs += '--redact' }
+            $json = (& $NativeExecutable @scanArgs) -join "`n"
+            if ($LASTEXITCODE -or -not (Test-Json -Json $json -Schema $schema)) {
+                throw 'Scanner output does not match the version 1 schema.'
+            }
+        }
+        $invalid = $json | ConvertFrom-Json
+        $invalid.schemaVersion = 2
+        if (Test-Json -Json ($invalid | ConvertTo-Json -Depth 10) -Schema $schema -ErrorAction SilentlyContinue) {
+            throw 'The version 1 schema accepted an unsupported report version.'
+        }
         Write-Host 'Native adapter verified on Windows.'
     }
     Write-Host 'PowerShell module metadata, report import and schema rejection passed.'
