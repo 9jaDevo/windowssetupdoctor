@@ -65,15 +65,49 @@ function Read-WindowsSetupDoctorReport {
     return ConvertFrom-WsdReport -Json $text
 }
 
+function Test-WsdPlainPath([IO.FileSystemInfo] $Item) {
+    # A junction in any parent can redirect an otherwise local absolute path.
+    while ($null -ne $Item) {
+        if ($Item.Attributes -band [IO.FileAttributes]::ReparsePoint) { return $false }
+        $Item = if ($Item -is [IO.FileInfo]) { $Item.Directory } else { $Item.Parent }
+    }
+    return $true
+}
+
+function Find-WsdScanner([IO.DirectoryInfo] $Workspace) {
+    $current = Get-Item -LiteralPath . -ErrorAction Stop
+    if ($current -isnot [IO.DirectoryInfo] -or
+        -not (Test-WsdPlainPath $current) -or -not (Test-WsdPlainPath $Workspace)) {
+        throw 'Cannot safely search PATH from this folder. Pass a trusted absolute path with -Executable.'
+    }
+    # Keep a trailing separator so a sibling like "project tools" is still eligible.
+    $roots = foreach ($dir in @($Workspace, $current)) {
+        $dir.FullName.TrimEnd('\') + '\'
+    }
+    foreach ($entry in (([string]$env:PATH).Split(';') | Select-Object -First 128)) {
+        if ($entry -notmatch '^[a-zA-Z]:[\\/]') { continue }
+        try {
+            if ([IO.DriveInfo]::new($entry.Substring(0, 1)).DriveType -eq [IO.DriveType]::Network) { continue }
+            $candidate = [IO.FileInfo]::new([IO.Path]::Combine($entry, 'windowssetupdoctor.exe'))
+            if ($candidate.FullName.StartsWith($roots[0], [StringComparison]::OrdinalIgnoreCase) -or
+                $candidate.FullName.StartsWith($roots[1], [StringComparison]::OrdinalIgnoreCase)) { continue }
+            if ($candidate.Exists -and (Test-WsdPlainPath $candidate)) { return $candidate.FullName }
+        } catch [ArgumentException], [NotSupportedException], [IO.IOException], [UnauthorizedAccessException] {
+            continue
+        }
+    }
+    throw 'The scanner was not found on the local Windows PATH. Install it or pass a trusted absolute path with -Executable.'
+}
+
 function Invoke-WindowsSetupDoctor {
     <#
     .SYNOPSIS
     Runs the installed native Windows Setup Doctor scanner in read-only mode.
     .DESCRIPTION
-    Uses the absolute executable path supplied by the caller. For longer-term
-    setup, install the native Windows tool first. Do not pass an untrusted executable.
+    Finds windowssetupdoctor.exe on the local PATH outside the workspace and current
+    folder. Only use automatic discovery if you trust your PATH directories.
     .PARAMETER Executable
-    Absolute path to a trusted native windowssetupdoctor.exe file.
+    Optional absolute path to a trusted native scanner. Takes precedence over PATH.
     .PARAMETER Workspace
     Workspace directory to inspect. Defaults to the current folder.
     .PARAMETER EditorPython
@@ -85,7 +119,7 @@ function Invoke-WindowsSetupDoctor {
     #>
     [CmdletBinding()]
     param(
-        [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string] $Executable,
+        [ValidateNotNullOrEmpty()][string] $Executable,
         [string] $Workspace = '.',
         [string] $EditorPython,
         [switch] $Redact,
@@ -94,16 +128,19 @@ function Invoke-WindowsSetupDoctor {
     if (-not $IsWindows) {
         throw 'Native scanning requires Windows. Read-WindowsSetupDoctorReport works on all PowerShell 7.2+ platforms.'
     }
+    $folder = Get-Item -LiteralPath $Workspace -ErrorAction Stop
+    if ($folder -isnot [IO.DirectoryInfo]) {
+        throw 'Workspace must be a directory.'
+    }
+    if (-not $PSBoundParameters.ContainsKey('Executable')) {
+        $Executable = Find-WsdScanner $folder
+    }
     if ($Executable -notmatch '^[a-zA-Z]:[\\/]' -or [IO.Path]::GetExtension($Executable) -ne '.exe') {
         throw 'Pass the absolute path to the trusted native Windows .exe.'
     }
     $file = Get-Item -LiteralPath $Executable -ErrorAction Stop
     if ($file -isnot [IO.FileInfo]) {
         throw 'The supplied scanner is not a file.'
-    }
-    $folder = Get-Item -LiteralPath $Workspace -ErrorAction Stop
-    if ($folder -isnot [IO.DirectoryInfo]) {
-        throw 'Workspace must be a directory.'
     }
     $startInfo = [Diagnostics.ProcessStartInfo]::new()
     $startInfo.FileName = $file.FullName
