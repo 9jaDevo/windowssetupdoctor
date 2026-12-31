@@ -58,6 +58,22 @@ runs:
           if ($output) {
             $output -join "`n" | Set-Content -LiteralPath $report -Encoding utf8
             "report=$report" >> $env:GITHUB_OUTPUT
+            if ($env:GITHUB_STEP_SUMMARY) {
+              $scan = Get-Content -Raw -LiteralPath $report | ConvertFrom-Json
+              $summary = @(
+                '### Windows Setup Doctor'
+                ''
+                if ($scan.findings) {
+                  foreach ($finding in $scan.findings) {
+                    # Keep paths, project values and free-form details out of the summary.
+                    '- **{0}** `{1}` {2}' -f $finding.severity, $finding.code, [Net.WebUtility]::HtmlEncode($finding.title)
+                  }
+                } else {
+                  'No findings.'
+                }
+              )
+              $summary | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Encoding utf8
+            }
           }
           exit $code
         } finally {
