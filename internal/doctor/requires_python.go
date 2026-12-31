@@ -75,6 +75,32 @@ func requiresPythonMatches(have release, spec string) (match, known bool) {
 	return match, true
 }
 
+// A deeply nested file can need gigabytes to parse. Real projects stay far
+// below these limits, so check the size, dots per line and open brackets first.
+func tooDeep(data []byte) bool {
+	const limit = 100
+	if len(data) > 256<<10 {
+		return true
+	}
+	dots, open := 0, 0
+	for _, c := range data {
+		switch c {
+		case '\n':
+			dots = 0
+		case '.':
+			dots++
+		case '[', '{':
+			open++
+		case ']', '}':
+			open = max(open-1, 0)
+		}
+		if dots > limit || open > limit {
+			return true
+		}
+	}
+	return false
+}
+
 func checkRequiresPython(root string, python Tool, add func(string, string, string, string, string)) {
 	data, err := readConfig(root, "pyproject.toml")
 	if errors.Is(err, os.ErrNotExist) {
@@ -85,7 +111,7 @@ func checkRequiresPython(root string, python Tool, add func(string, string, stri
 			"Comparing pyproject.toml requires a supported numeric requires-python specifier and recognizable Python file version.",
 			"Check the project's requires-python field and the interpreter selected by your Python manager.")
 	}
-	if err != nil {
+	if err != nil || tooDeep(data) {
 		unverified()
 		return
 	}

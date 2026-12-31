@@ -56,6 +56,8 @@ func TestRequiresPython(t *testing.T) {
 		name, contents, version, want string
 	}{
 		{"range match", "[project]\nrequires-python = \">=3.12,<3.13\"\n", "3.12.10150.1013", ""},
+		{"deep key", strings.Repeat("a.", 100000) + "b = 1\n", "3.12.10150.1013", "info"},
+		{"deep value", "a = " + strings.Repeat("{b = ", 50000), "3.12.10150.1013", "info"},
 		{"range miss", "[project]\nrequires-python = \">=3.99\"\n", "3.12.10150.1013", "warning"},
 		{"upper exclusive", "[project]\nrequires-python = '<3.12' # comment\n", "3.12.150.1013", "warning"},
 		{"compatible", "[project]\nrequires-python = '~=3.12.1'\n", "3.12.10150.1013", ""},
@@ -106,6 +108,31 @@ func TestRequiresPython(t *testing.T) {
 			}
 			if r.Redacted().Findings[0].Detail != "[redacted]" {
 				t.Error("version detail was not redacted")
+			}
+		})
+	}
+}
+
+func TestTooDeep(t *testing.T) {
+	for _, tc := range []struct {
+		name, data string
+		want       bool
+	}{
+		{"ordinary project", "[project]\nrequires-python = \">=3.12,<3.13\"\n", false},
+		{"exact byte limit", strings.Repeat("a", 256<<10), false},
+		{"over byte limit", strings.Repeat("a", (256<<10)+1), true},
+		{"exact dot limit", strings.Repeat(".", 100), false},
+		{"over dot limit", strings.Repeat(".", 101), true},
+		{"dots reset on newline", strings.Repeat(".", 100) + "\n" + strings.Repeat(".", 100), false},
+		{"exact bracket limit", strings.Repeat("[", 100) + strings.Repeat("]", 100), false},
+		{"over bracket limit", strings.Repeat("[", 101), true},
+		{"brackets across lines", strings.Repeat("{", 100) + "\n[", true},
+		{"closed brackets release budget", strings.Repeat("{", 100) + strings.Repeat("}", 100) + strings.Repeat("[", 100), false},
+		{"unmatched closers cannot offset depth", strings.Repeat("}", 100) + strings.Repeat("{", 101), true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tooDeep([]byte(tc.data)); got != tc.want {
+				t.Fatalf("tooDeep = %v, want %v", got, tc.want)
 			}
 		})
 	}
