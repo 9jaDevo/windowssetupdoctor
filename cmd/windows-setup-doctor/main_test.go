@@ -126,7 +126,7 @@ func TestCLIVersionAndErrors(t *testing.T) {
 func TestCLIProjectNodeTextAndRedaction(t *testing.T) {
 	dir := t.TempDir()
 	for file, contents := range map[string]string{
-		"package.json":  `{"engines":{"node":">=20"},"volta":{"node":"22.14.0"}}`,
+		"package.json":  `{"engines":{"node":">=20","npm":">=10"},"volta":{"node":"22.14.0"}}`,
 		".nvmrc":        "22 # current\n",
 		".node-version": "22.13.1\n",
 	} {
@@ -139,7 +139,7 @@ func TestCLIProjectNodeTextAndRedaction(t *testing.T) {
 	if exit := run(args, &out, &stderr, emptyEnv); exit != 0 {
 		t.Fatalf("exit=%d error=%s", exit, stderr.String())
 	}
-	want := "Project Node requirements:\npackage.json engines.node: >=20\npackage.json volta.node: 22.14.0\n.nvmrc: 22\n.node-version: 22.13.1\n"
+	want := "Project Node requirements:\npackage.json engines.node: >=20\npackage.json engines.npm: >=10\npackage.json volta.node: 22.14.0\n.nvmrc: 22\n.node-version: 22.13.1\n"
 	if !strings.Contains(out.String(), want) {
 		t.Fatalf("missing project requirements: %s", out.String())
 	}
@@ -147,7 +147,7 @@ func TestCLIProjectNodeTextAndRedaction(t *testing.T) {
 	if exit := run(append(args, "--redact"), &out, &stderr, emptyEnv); exit != 0 {
 		t.Fatalf("exit=%d error=%s", exit, stderr.String())
 	}
-	for _, private := range []string{"Project Node requirements:", ">=20", "22.14.0", "22.13.1", dir} {
+	for _, private := range []string{"Project Node requirements:", ">=20", ">=10", "22.14.0", "22.13.1", dir} {
 		if strings.Contains(out.String(), private) {
 			t.Fatalf("project data in redacted report: %s", out.String())
 		}

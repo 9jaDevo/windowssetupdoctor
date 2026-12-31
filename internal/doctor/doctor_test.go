@@ -123,6 +123,51 @@ func TestNodeProjectAcceptsLeadingUTF8BOM(t *testing.T) {
 	}
 }
 
+func TestNPMEngineIsNotInferredFromLauncher(t *testing.T) {
+	root := t.TempDir()
+	makeFile(t, root, "package.json", `{"engines":{"npm":" >=10 "}}`)
+	makeFile(t, root, "node.exe", "")
+	makeFile(t, root, "npm.cmd", "not an executable")
+	r, err := mockWindows().scan(Options{Workspace: root, Path: root})
+	if err != nil {
+		t.Fatal(err)
+	}
+	requireCodes(t, r, "NPM_VERSION_UNVERIFIED")
+	if len(r.Findings) != 1 || r.Findings[0].Severity != "info" || r.Tools[3].Version != "" {
+		t.Fatalf("unexpected npm diagnosis: %+v", r)
+	}
+	if r.Node.NPMEngines != ">=10" || r.Redacted().Node.NPMEngines != "" {
+		t.Fatalf("unexpected npm requirement or redaction: %+v", r.Node)
+	}
+}
+
+func TestNPMEngineWithoutLauncher(t *testing.T) {
+	root := t.TempDir()
+	makeFile(t, root, "package.json", `{"engines":{"npm":"^10"}}`)
+	r, err := mockWindows().scan(Options{Workspace: root})
+	if err != nil {
+		t.Fatal(err)
+	}
+	requireCodes(t, r, "NPM_NOT_FOUND")
+	if hasCode(r, "NPM_VERSION_UNVERIFIED") {
+		t.Fatalf("reported a launcher that was absent: %+v", r.Findings)
+	}
+}
+
+func TestInvalidNPMEnginePreservesNodeRange(t *testing.T) {
+	root := t.TempDir()
+	makeFile(t, root, "package.json", `{"engines":{"node":">=22","npm":10}}`)
+	makeFile(t, root, "node.exe", "")
+	r, err := mockWindows().scan(Options{Workspace: root, Path: root})
+	if err != nil {
+		t.Fatal(err)
+	}
+	requireCodes(t, r, "NPM_ENGINE_INVALID", "NODE_ENGINE_MISMATCH")
+	if hasCode(r, "NPM_VERSION_UNVERIFIED") {
+		t.Fatalf("checked invalid range: %+v", r.Findings)
+	}
+}
+
 func TestMalformedPackageJSONWithLeadingUTF8BOM(t *testing.T) {
 	root := t.TempDir()
 	makeFile(t, root, "package.json", "\uFEFF{bad json")

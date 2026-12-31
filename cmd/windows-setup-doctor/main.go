@@ -120,6 +120,7 @@ func writeText(w io.Writer, r doctor.Report) {
 		fmt.Fprintln(w, "\nProject Node requirements:")
 		for _, req := range []struct{ label, value string }{
 			{"package.json engines.node", r.Node.Engines},
+			{"package.json engines.npm", r.Node.NPMEngines},
 			{"package.json volta.node", r.Node.VoltaNode},
 			{".nvmrc", r.Node.NVMRC},
 			{".node-version", r.Node.NodeVersion},
