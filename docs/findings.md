@@ -16,6 +16,8 @@ Find the code from your report below. Each example describes one possible cause.
 | Code | Meaning | Example | Next step |
 | --- | --- | --- | --- |
 | `PYTHON_LAUNCHER` | The Python launcher is available. | `py.exe` and `python.exe` select different installations. | Confirm which interpreter the project expects and which launcher your command uses. |
+| `PYTHON_PIN_MISMATCH` | Python on PATH differs from the version requested by `.python-version`. | The project requests 3.8 but PATH selects 3.12.10. | Select the intended environment and scan again in a fresh terminal. |
+| `PYTHON_PIN_UNVERIFIED` | The scanner cannot compare the project pin with a recognized Python release. | A pin uses `system` or the executable has no usable version information. | Resolve the pin with the project's version manager and check the interpreter selection. |
 | `EDITOR_PYTHON_MISSING` | The selected editor interpreter cannot be found. | The selected virtual environment was moved. | Select an existing, trusted interpreter in the editor and open a fresh terminal. |
 | `PYTHON_EDITOR_MISMATCH` | The editor and PATH resolve different Python executables. | The editor uses `.venv` while the shell finds a global installation. | Compare the paths and select the intended environment in both places. |
 | `PYTHON_NOT_FOUND` | No Python executable was found for this Python project. | Only the launcher is on PATH. | Check the intended interpreter location and activate the project environment. |
