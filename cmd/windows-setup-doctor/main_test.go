@@ -123,6 +123,20 @@ func TestCLIVersionAndErrors(t *testing.T) {
 	}
 }
 
+func TestCLIPackageManagerOnly(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "package.json"), []byte(`{"packageManager":"pnpm@9.0.0"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var out, stderr bytes.Buffer
+	if exit := run([]string{"scan", "--workspace", dir}, &out, &stderr, emptyEnv); exit != 0 {
+		t.Fatalf("exit=%d error=%s", exit, stderr.String())
+	}
+	if !strings.Contains(out.String(), "Project Node requirements:\npackage.json packageManager: pnpm\n") {
+		t.Fatalf("missing manager declaration: %s", out.String())
+	}
+}
+
 func TestCLIProjectNodeTextAndRedaction(t *testing.T) {
 	dir := t.TempDir()
 	for file, contents := range map[string]string{

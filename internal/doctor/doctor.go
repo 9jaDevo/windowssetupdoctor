@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"sort"
 	"strconv"
@@ -110,7 +111,11 @@ func (s scanner) scan(o Options) (Report, error) {
 		add("WINDOWS_ONLY", "info", "Windows-specific checks are unavailable on this OS",
 			"Project requirements and process PATH can be inspected; Windows file versions cannot.", "Run the Windows build in the shell where the problem occurs.")
 	}
-	dirs, limited := parsePath(o.Path, win)
+	dirs, limited, skipped := parsePath(o.Path, win)
+	if len(skipped) > 0 {
+		add("PATH_SKIPPED", "warning", "Skipped PATH entries ("+strings.Join(skipped, ", ")+")",
+			"These entries were not searched for tools.", "Check that variables expand to absolute folders on local drives.")
+	}
 	if limited {
 		add("PATH_LIMIT", "info", "PATH scan reached its entry limit",
 			"Later search directories may not have been inspected.", "Review the current session's PATH for repeated or unnecessary entries.")
@@ -279,7 +284,9 @@ func (r Report) Redacted() Report {
 	return r
 }
 
-func parsePath(raw string, win bool) ([]string, bool) {
+var pathVariable = regexp.MustCompile(`%[^%/\\]+%`)
+
+func parsePath(raw string, win bool) ([]string, bool, []string) {
 	sep := string(os.PathListSeparator)
 	if win {
 		sep = ";"
@@ -290,12 +297,29 @@ func parsePath(raw string, win bool) ([]string, bool) {
 		fields = fields[:maxPathEntries]
 	}
 	var dirs []string
+	var relative, nonLocal, unexpanded, tooLong int
 	seen := map[string]bool{}
 	for _, v := range fields {
 		// Do not emulate working-directory or network-share lookup; the
 		// diagnostic must not walk directories relative to an untrusted repo.
 		v = strings.Trim(strings.TrimSpace(v), "\"")
-		if len(v) > 4096 || !filepath.IsAbs(v) || !platformLocalPath(v) || strings.HasPrefix(v, `\\`) {
+		switch {
+		case v == "":
+			continue
+		case len(v) > 4096:
+			tooLong++
+			continue
+		case win && pathVariable.MatchString(v):
+			unexpanded++
+			continue
+		case strings.HasPrefix(v, `\\`) || (win && strings.HasPrefix(v, "//")):
+			nonLocal++
+			continue
+		case !filepath.IsAbs(v):
+			relative++
+			continue
+		case !platformLocalPath(v):
+			nonLocal++
 			continue
 		}
 		v = filepath.Clean(v)
@@ -308,7 +332,17 @@ func parsePath(raw string, win bool) ([]string, bool) {
 			dirs = append(dirs, v)
 		}
 	}
-	return dirs, limited
+	var skipped []string
+	count := func(reason string, n int) {
+		if n > 0 {
+			skipped = append(skipped, reason+": "+strconv.Itoa(n))
+		}
+	}
+	count("relative", relative)
+	count("network or non-local", nonLocal)
+	count("unexpanded", unexpanded)
+	count("too long", tooLong)
+	return dirs, limited, skipped
 }
 
 func (s scanner) lookup(name string, variants, dirs []string, win bool) Tool {

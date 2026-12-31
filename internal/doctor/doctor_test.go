@@ -371,14 +371,14 @@ func TestMissingPathFolders(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(r.Findings) != 1 {
-		t.Fatalf("expected one finding, got %+v", r.Findings)
+	if len(r.Findings) != 2 || r.Findings[0].Code != "PATH_SKIPPED" {
+		t.Fatalf("expected skipped and missing PATH findings, got %+v", r.Findings)
 	}
-	f := r.Findings[0]
+	f := r.Findings[1]
 	if f.Code != "PATH_MISSING_FOLDERS" || f.Severity != "info" || !strings.Contains(f.Title, "2") || f.Detail != first+"; "+second {
 		t.Fatalf("unexpected missing folders: %+v", f)
 	}
-	redacted := r.Redacted().Findings[0]
+	redacted := r.Redacted().Findings[1]
 	if redacted.Detail != "[redacted]" || redacted.Title != f.Title {
 		t.Fatalf("unexpected redacted finding: %+v", redacted)
 	}
@@ -391,11 +391,14 @@ func TestMissingPathFolders(t *testing.T) {
 
 func TestPathLimitAndRelativeEntries(t *testing.T) {
 	d := t.TempDir()
-	dirs, limited := parsePath(strings.Repeat("relative;", maxPathEntries)+d, true)
+	dirs, limited, skipped := parsePath(strings.Repeat("relative;", maxPathEntries)+d, true)
+	if len(skipped) != 1 || skipped[0] != "relative: 512" {
+		t.Fatalf("unexpected skipped entries: %v", skipped)
+	}
 	if !limited || len(dirs) != 0 {
 		t.Fatalf("unexpected PATH resolution: %v limit %t", dirs, limited)
 	}
-	dirs, limited = parsePath(";relative;\""+d+"\";"+d, true)
+	dirs, limited, _ = parsePath(";relative;\""+d+"\";"+d, true)
 	if limited || len(dirs) != 1 || dirs[0] != d {
 		t.Fatalf("unexpected PATH resolution: %v limit %t", dirs, limited)
 	}
@@ -442,6 +445,36 @@ func TestPackageManagerNameDoesNotBecomeAPath(t *testing.T) {
 	r, err := mockWindows().scan(Options{Workspace: root, Path: root})
 	if err != nil || r.Node.Engines != "20" || r.Node.PackageManager != "" || hasCode(r, "PACKAGE_MANAGER_NOT_FOUND") {
 		t.Fatalf("unexpected result: %+v, %v", r, err)
+	}
+}
+
+func TestSkippedPathEntriesAreCountedWithoutDisclosingPaths(t *testing.T) {
+	root := t.TempDir()
+	path := strings.Join([]string{
+		"private-relative", "another-relative", "\\\\private-host\\share",
+		"%PRIVATE_HOME%\\bin", filepath.Join(root, "%PRIVATE_SDK%"), root, root,
+	}, ";")
+	r, err := mockWindows().scan(Options{Workspace: root, Path: path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, report := range []Report{r, r.Redacted()} {
+		found := false
+		for _, f := range report.Findings {
+			if f.Code == "PATH_SKIPPED" {
+				found = true
+				if f.Severity != "warning" || f.Title != "Skipped PATH entries (relative: 2, network or non-local: 1, unexpanded: 2)" {
+					t.Errorf("unexpected summary: %+v", f)
+				}
+			}
+		}
+		if !found {
+			t.Error("missing PATH_SKIPPED")
+		}
+	}
+	data, err := json.Marshal(r.Redacted())
+	if err != nil || strings.Contains(strings.ToLower(string(data)), "private") {
+		t.Errorf("unexpected redacted report: %s (%v)", data, err)
 	}
 }
 

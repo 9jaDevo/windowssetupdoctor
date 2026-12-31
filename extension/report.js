@@ -49,6 +49,7 @@ function parseReport(text) {
     }
   }
   const projectNode = [
+    ['package.json packageManager', safeText(report.projectNode?.packageManager, 256)],
     ['package.json engines.node', safeText(report.projectNode?.engines, 256)],
     ['package.json engines.npm', safeText(report.projectNode?.npmEngines, 256)],
     ['package.json volta.node', safeText(report.projectNode?.voltaNode, 256)],

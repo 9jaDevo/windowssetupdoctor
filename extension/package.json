@@ -27,8 +27,17 @@
   "contributes": {
     "commands": [
       { "command": "windowsSetupDoctor.scan", "title": "Scan Setup", "category": "Windows Setup Doctor" },
+      { "command": "windowsSetupDoctor.rescan", "title": "Rescan", "category": "Windows Setup Doctor", "icon": "$(refresh)" },
       { "command": "windowsSetupDoctor.showOutput", "title": "Show Diagnostic Log", "category": "Windows Setup Doctor" }
-    ]
+    ],
+    "menus": {
+      "editor/title": [
+        { "command": "windowsSetupDoctor.rescan", "when": "activeWebviewPanelId == 'windowsSetupDoctor.report'", "group": "navigation" }
+      ],
+      "commandPalette": [
+        { "command": "windowsSetupDoctor.rescan", "when": "activeWebviewPanelId == 'windowsSetupDoctor.report'" }
+      ]
+    }
   },
   "scripts": { "test": "node --test" },
   "galleryBanner": { "color": "#101622", "theme": "dark" }

@@ -90,6 +90,56 @@ test('the registered scan command sends literal arguments and renders the native
   assert.equal(mock.output.visible, true);
 });
 
+test('the report title rescan keeps the last successful folder in a multi-root workspace', async () => {
+  const mock = fakeVSCode();
+  const folders = [];
+  setup(mock.editor, context(), {platform: 'win32', exists: () => true,
+    run: async (_exe, args) => { folders.push(args[2]); return fixture; }});
+  const scan = mock.commands.get('windowsSetupDoctor.scan');
+  await scan();
+  const panel = mock.webviews[0];
+  const {commands, menus} = require('../package.json').contributes;
+  const id = 'windowsSetupDoctor.rescan';
+  assert.equal(commands.find(c => c.command === id)?.icon, '$(refresh)');
+  assert.ok(menus['editor/title'].some(item => item.command === id &&
+    item.group === 'navigation' && item.when === "activeWebviewPanelId == '" + panel.id + "'"));
+
+  const other = {name: 'Other', uri: {scheme: 'file', fsPath: 'C:\\other'}};
+  mock.editor.workspace.workspaceFolders = [other, localFolder];
+  const rescan = mock.commands.get(id);
+  await rescan(other.uri);
+  assert.deepEqual(folders, [folderPath, folderPath]);
+  assert.equal(panel.revealed, 2);
+  await scan();
+  await rescan();
+  assert.deepEqual(folders, [folderPath, folderPath, other.uri.fsPath, other.uri.fsPath]);
+  assert.equal(mock.webviews.length, 1);
+});
+
+test('rescan checks trust, remote status and folder membership and forgets a disposed report', async () => {
+  const mock = fakeVSCode();
+  let runs = 0;
+  setup(mock.editor, context(), {platform: 'win32', exists: () => true,
+    run: async () => { runs++; return fixture; }});
+  await mock.commands.get('windowsSetupDoctor.scan')();
+  const rescan = mock.commands.get('windowsSetupDoctor.rescan');
+  mock.editor.workspace.isTrusted = false;
+  await rescan();
+  assert.match(mock.messages.at(-1).text, /Restricted Mode/);
+  mock.editor.workspace.isTrusted = true;
+  mock.editor.env.remoteName = 'ssh-remote';
+  await rescan();
+  assert.match(mock.messages.at(-1).text, /local Windows/);
+  mock.editor.env.remoteName = undefined;
+  mock.editor.workspace.workspaceFolders = [{name: 'Other', uri: {scheme: 'file', fsPath: 'C:\\other'}}];
+  await rescan();
+  assert.match(mock.messages.at(-1).text, /no longer open/);
+  mock.editor.workspace.workspaceFolders = [localFolder];
+  mock.webviews[0].dispose();
+  await rescan();
+  assert.equal(runs, 1);
+});
+
 test('the same report tab is reused until disposed', async () => {
   const mock = fakeVSCode();
   setup(mock.editor, context(), {platform: 'win32', exists: () => true, run: async () => fixture});
@@ -177,6 +227,13 @@ test('malformed and wrong-version reports are rejected without leaking raw outpu
   await mock.commands.get('windowsSetupDoctor.scan')();
   assert.match(mock.messages[0].text,/could not read/);
   assert.doesNotMatch(mock.output.text,/private message/);
+});
+
+test('a package manager alone produces a requirements row', () => {
+  const report = parseReport(JSON.stringify({schemaVersion: 1, findings: [], projectNode: {packageManager: 'pnpm'}}));
+  const scope = {folder: folderPath, pythonSource: ''};
+  assert.match(plainText(report, scope), /package\.json packageManager: pnpm/);
+  assert.match(reportHtml(report, scope), /package\.json packageManager.*pnpm/);
 });
 
 test('untrusted fields are escaped and empty results are explicit', () => {
