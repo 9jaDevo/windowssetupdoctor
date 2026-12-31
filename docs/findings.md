@@ -11,6 +11,13 @@ Find the code from your report below. Each example describes one possible cause.
 | `PATH_LIMIT` | The scanner reached its entry limit. | Repeated tool directories push a needed folder beyond the first 512 entries. | Inspect the process PATH for duplicates and compare it with a fresh terminal. |
 | `PATH_MISSING_FOLDERS` | A listed directory no longer exists. | PATH still includes a directory for an older SDK. | Check whether the SDK moved before changing PATH. |
 
+## Tool versions
+
+| Code | Meaning | Example | Next step |
+| --- | --- | --- | --- |
+| `TOOL_VERSIONS_MISMATCH` | Python or Node on PATH matches none of the versions in `.tool-versions`. | The project lists `nodejs 18 20` but PATH selects 22. | Select a listed version and rescan in a fresh terminal. |
+| `TOOL_VERSIONS_UNVERIFIED` | A selector or installed version could not be compared. | The Python line includes `system`. | Check which version the project manager selects for that entry. |
+
 ## Python
 
 | Code | Meaning | Example | Next step |

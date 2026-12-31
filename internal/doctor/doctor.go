@@ -169,7 +169,8 @@ func (s scanner) scan(o Options) (Report, error) {
 		r.Tools = append(r.Tools, editor)
 	}
 
-	pyProject := existsConfig(realRoot, "pyproject.toml") || existsConfig(realRoot, "requirements.txt") ||
+	nodePins, pythonPins := loadToolVersions(realRoot)
+	pyProject := len(pythonPins) > 0 || existsConfig(realRoot, "pyproject.toml") || existsConfig(realRoot, "requirements.txt") ||
 		existsConfig(realRoot, ".python-version") || o.EditorPython != "" || o.VirtualEnv != "" || o.CondaPrefix != ""
 	rootVenvFound := existsConfig(realRoot, filepath.Join(".venv", "pyvenv.cfg")) || existsConfig(realRoot, filepath.Join("venv", "pyvenv.cfg"))
 	pyProject = pyProject || rootVenvFound
@@ -182,6 +183,7 @@ func (s scanner) scan(o Options) (Report, error) {
 	}
 	if python.Path != "" {
 		checkPythonPin(realRoot, python, add)
+		checkToolVersions("Python", pythonPins, python, add)
 	}
 	if len(python.Candidates) > 1 {
 		add("PYTHON_MULTIPLE_PATHS", "info", "Multiple Python installations appear on PATH",
@@ -205,7 +207,7 @@ func (s scanner) scan(o Options) (Report, error) {
 			"Python: "+python.Path+"; pip: "+pip.Path+". This is a path-based finding, not proof of a broken shim.", "Use the intended Python interpreter with -m pip instead of running a bare pip command.")
 	}
 
-	nodeProject := existsConfig(realRoot, "package.json") || existsConfig(realRoot, ".nvmrc") || existsConfig(realRoot, ".node-version")
+	nodeProject := len(nodePins) > 0 || existsConfig(realRoot, "package.json") || existsConfig(realRoot, ".nvmrc") || existsConfig(realRoot, ".node-version")
 	r.Node = loadNodeProject(realRoot, add)
 	if node.Path == "" && nodeProject {
 		add("NODE_NOT_FOUND", "warning", "Node.js was not found on this process's PATH",
@@ -245,6 +247,7 @@ func (s scanner) scan(o Options) (Report, error) {
 			"Node: "+node.Path+"; npm: "+npm.Path+". Some version managers intentionally use separate shims.", "Confirm both are from your intended toolchain; do not remove a shim just because the paths differ.")
 	}
 	checkNodeVersions(r.Node, node, add)
+	checkToolVersions("Node", nodePins, node, add)
 
 	sort.SliceStable(r.Findings, func(i, j int) bool {
 		return Severity(r.Findings[i].Severity) > Severity(r.Findings[j].Severity)
