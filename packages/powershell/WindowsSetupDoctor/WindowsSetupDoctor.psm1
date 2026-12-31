@@ -84,8 +84,8 @@ function Resolve-WsdPath([string] $Path, [int] $Depth = 0) {
                 [IO.FileInfo]::new($next)
             }
             $target = $item.ResolveLinkTarget($false)
-            if ($null -eq $target) { throw [IO.IOException]::new('Cannot resolve link.') }
-            $actual = Resolve-WsdPath $target.FullName ($Depth + 1)
+            # Other reparse points, such as OneDrive folders, do not redirect the path.
+            $actual = if ($null -eq $target) { $next } else { Resolve-WsdPath $target.FullName ($Depth + 1) }
         } else {
             $actual = $next
         }
