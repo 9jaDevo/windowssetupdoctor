@@ -36,6 +36,8 @@ The same ZIP includes `WindowsSetupDoctorApp.exe`. Keep it beside the CLI and do
 
 ## What to expect
 
+The [version 1 JSON Schema](schemas/report-v1.schema.json) describes both regular and redacted JSON reports. A valid report can still contain private paths. Review it before sharing.
+
 Look up a report code in the [finding reference](docs/findings.md) for an example and a safe next step.
 
 - Read-only checks, plain text and versioned JSON output.
