@@ -14,7 +14,7 @@ const localFolder = {name: 'Demo', uri: {scheme: 'file', fsPath: folderPath}};
 const fixture = JSON.stringify({
   schemaVersion: 1, platform: 'windows', workspace: folderPath,
   tools: [{name: 'Python', path: interpreterPath, version: '3.12.9', evidence: 'Windows file version'}],
-  projectNode: {engines: '>=22', nvmrc: '22', voltaNode: '22.14.0'},
+  projectNode: {engines: '>=22', npmEngines: '<11', nvmrc: '22', voltaNode: '22.14.0'},
   findings: [{code: 'PYTHON_MISMATCH', severity: 'warning', title: 'Python selections differ',
     detail: 'VS Code selected 3.12, while PATH resolves 3.11.', fix: 'Choose the same interpreter.'}]
 });
@@ -78,6 +78,9 @@ test('the registered scan command sends literal arguments and renders the native
   assert.match(mock.webviews[0].webview.html, /Windows file version/);
   assert.match(mock.webviews[0].webview.html, /Project Node requirements/);
   assert.match(mock.webviews[0].webview.html, /&gt;=22/);
+  assert.match(mock.webviews[0].webview.html, /package\.json engines\.npm/);
+  assert.match(mock.webviews[0].webview.html, /&lt;11/);
+  assert.match(mock.output.text, /package\.json engines\.npm: <11/);
   assert.match(mock.webviews[0].webview.html, /package\.json volta\.node/);
   assert.match(mock.output.text, /package\.json volta\.node: 22\.14\.0/);
   assert.match(mock.webviews[0].webview.html, /Microsoft Python extension/);

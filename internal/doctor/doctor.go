@@ -58,6 +58,7 @@ type Tool struct {
 
 type ProjectNode struct {
 	Engines     string `json:"engines,omitempty"`
+	NPMEngines  string `json:"npmEngines,omitempty"`
 	VoltaNode   string `json:"voltaNode,omitempty"`
 	NVMRC       string `json:"nvmrc,omitempty"`
 	NodeVersion string `json:"nodeVersion,omitempty"`
@@ -201,9 +202,14 @@ func (s scanner) scan(o Options) (Report, error) {
 		add("NODE_NOT_FOUND", "warning", "Node.js was not found on this process's PATH",
 			"No matching executable was found in the inspected absolute PATH entries.", "Use the Node version declared by the project, then reopen your editor or terminal.")
 	}
-	if node.Path != "" && npm.Path == "" && nodeProject {
+	if r.Node.NPMEngines != "" && npm.Path != "" {
+		add("NPM_VERSION_UNVERIFIED", "info", "The npm version could not be verified safely",
+			"package.json engines.npm: "+r.Node.NPMEngines+". The launcher was not run and its file version may differ from npm.",
+			"Compare the project's requirement with the version reported by an npm installation you trust.")
+	}
+	if npm.Path == "" && ((node.Path != "" && nodeProject) || r.Node.NPMEngines != "") {
 		add("NPM_NOT_FOUND", "info", "An npm launcher was not found on PATH",
-			"Node exists on PATH but no matching npm launcher was found. The project may use a different package manager.", "Check the project's package manager and your PATH; don't reinstall until you've chosen the intended toolchain.")
+			"No matching npm launcher was found in the inspected PATH entries.", "Check the project's package manager and your PATH; don't reinstall until you've chosen the intended toolchain.")
 	}
 	if len(node.Candidates) > 1 {
 		add("NODE_MULTIPLE_PATHS", "info", "Multiple Node installations appear on PATH",
@@ -418,7 +424,8 @@ func loadNodeProject(root string, add func(string, string, string, string, strin
 	if err == nil {
 		var p struct {
 			Engines struct {
-				Node string `json:"node"`
+				Node string          `json:"node"`
+				NPM  json.RawMessage `json:"npm"`
 			} `json:"engines"`
 			Volta struct {
 				Node string `json:"node"`
@@ -428,6 +435,15 @@ func loadNodeProject(root string, add func(string, string, string, string, strin
 			add("PACKAGE_JSON_INVALID", "warning", "package.json could not be parsed", "The file is not valid JSON or its Node requirement is not a string.", "Fix package.json before trusting its Node requirement.")
 		} else {
 			r.Engines = shortText(p.Engines.Node)
+			if raw := p.Engines.NPM; raw != nil {
+				var spec string
+				if json.Unmarshal(raw, &spec) != nil || strings.TrimSpace(spec) == "" {
+					add("NPM_ENGINE_INVALID", "info", "The npm requirement could not be read",
+						"package.json engines.npm must be a non-empty string.", "Check the npm version range in package.json.")
+				} else {
+					r.NPMEngines = shortText(spec)
+				}
+			}
 			r.VoltaNode = shortText(p.Volta.Node)
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
