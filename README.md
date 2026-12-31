@@ -36,6 +36,8 @@ The same ZIP includes `WindowsSetupDoctorApp.exe`. Keep it beside the CLI and do
 
 ## What to expect
 
+Look up a report code in the [finding reference](docs/findings.md) for an example and a safe next step.
+
 - Read-only checks, plain text and versioned JSON output.
 - Project requirements and executable locations with diagnostic suggestions, not automatic repair.
 - PowerShell's command aliases and functions cannot generally be determined from another process. An extension-host result is not proof of the interpreter an existing terminal uses.
